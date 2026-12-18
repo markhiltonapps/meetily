@@ -1,10 +1,12 @@
-# Meetily Privacy Policy
+# Neato_Rewind Privacy Policy
 
-*Last updated: [Current Date]*
+*Last updated: December 18, 2026*
+
+Neato_Rewind is made by Neato Ventures ("we", "us"). It is based on the open-source Meetily project.
 
 ## Our Privacy-First Commitment
 
-Meetily is built on the principle that your meeting data should remain private and under your control. This privacy policy explains how we handle data in our open-source meeting assistant.
+Neato_Rewind is built on the principle that your meeting data should remain private and under your control. This privacy policy explains how Neato_Rewind handles your data.
 
 ## Data Processing Philosophy
 
@@ -14,7 +16,7 @@ Meetily is built on the principle that your meeting data should remain private a
 - **Meeting content**: Remains on your infrastructure
 - **AI summaries**: Generated locally or through your chosen LLM provider
 
-Official builds may fetch seasonal assets from meetily.ai.
+On first setup, Neato_Rewind downloads speech-recognition and summary models from Hugging Face. These downloads contain no meeting data. If you choose a cloud AI provider for summaries, transcripts you summarise are sent to that provider under its own privacy policy.
 
 ### Your Data Ownership
 - You own all meeting data, transcripts, and recordings
@@ -25,7 +27,7 @@ Official builds may fetch seasonal assets from meetily.ai.
 ## Usage Analytics
 
 ### What We Collect
-Usage analytics is optional and off by default. When you choose to enable it, Meetily collects minimal, anonymized usage data:
+Usage analytics is optional and off by default. When you choose to enable it, Neato_Rewind collects minimal, anonymized usage data:
 
 **Application Usage:**
 - Feature usage patterns (which tools you use most)
@@ -107,25 +109,20 @@ If you choose to use external LLM providers:
 ## Changes to This Policy
 
 We will notify users of any material changes to this privacy policy through:
-- Updates to this document in our GitHub repository
+- Updates to this document
 - Release notes for application updates
 - In-app notifications for significant privacy changes
 
 ## Contact Us
 
 For privacy-related questions or concerns:
-- **GitHub Issues**: [Create an issue](https://github.com/Zackriya-Solutions/meeting-minutes/issues)
-- **Email**: [Contact form](https://www.zackriya.com/service-interest-form/)
-- **Community**: [Discord](https://discord.gg/crRymMQBFH)
+- **Email**: hello@neatoventures.com
+- **Website**: [neatoventures.com](https://www.neatoventures.com)
 
-## Open Source Commitment
+## Open-Source Foundation
 
-As an open-source project under MIT license, you can:
-- Review our complete privacy implementation
-- Modify data handling to meet your requirements
-- Deploy entirely on your own infrastructure
-- Contribute to privacy improvements
+Neato_Rewind is built on Meetily, open-source software released under the MIT License. See LICENSE.md for the full notice.
 
 ---
 
-*This privacy policy applies to Meetily v0.0.5 and later versions. For enterprise deployments, additional privacy controls may be available.*
+*This privacy policy applies to Neato_Rewind 0.5.1 and later versions.*

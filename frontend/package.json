@@ -1,5 +1,5 @@
 {
-    "name": "meetily",
+    "name": "neato_rewind",
     "version": "0.5.1",
     "private": true,
     "main": "electron/main.js",

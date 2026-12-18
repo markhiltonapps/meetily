@@ -1,9 +1,10 @@
 import React from "react";
-import Image from "next/image";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./ui/dialog";
 import { VisuallyHidden } from "./ui/visually-hidden";
 import { About } from "./About";
+import { BrandMark, Wordmark } from "./Wordmark";
+import { BRAND } from "@/lib/brand";
 
 interface LogoProps {
   isCollapsed: boolean;
@@ -24,28 +25,21 @@ const Logo = React.forwardRef<HTMLButtonElement, LogoProps>(
             <button
               ref={ref}
               type="button"
-              className="flex items-center justify-center mb-2 cursor-pointer bg-transparent border-none p-0 hover:opacity-80 transition-opacity"
-              aria-label="About Meetily"
+              className="group flex items-center justify-center mb-2 cursor-pointer bg-transparent border-none p-0 hover:opacity-80 transition-opacity"
+              aria-label={`About ${BRAND.productName}`}
             >
               {doodleSrc && doodleSrc !== failedSrc ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={doodleSrc}
-                  alt="Meetily"
+                  alt={BRAND.productName}
                   width={40}
                   height={40}
                   className="w-10 h-10 object-contain"
                   onError={() => setFailedSrc(doodleSrc)}
                 />
               ) : (
-                <Image
-                  src="/logo-collapsed.png"
-                  alt="Meetily"
-                  width={40}
-                  height={40}
-                  className="object-contain"
-                  priority
-                />
+                <BrandMark className="h-9 w-9" />
               )}
             </button>
           </DialogTrigger>
@@ -54,16 +48,16 @@ const Logo = React.forwardRef<HTMLButtonElement, LogoProps>(
             <button
               ref={ref}
               type="button"
-              className="w-full text-lg text-center border rounded-full bg-blue-50 border-white font-semibold text-gray-700 mb-2 block items-center cursor-pointer hover:opacity-80 transition-opacity focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              aria-label="About Meetily"
+              className="group w-full mb-2 flex items-center justify-center rounded-xl border-2 border-brand-border bg-brand-plate px-3 py-2 text-sm cursor-pointer transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+              aria-label={`About ${BRAND.productName}`}
             >
-              <span>Meetily</span>
+              <Wordmark />
             </button>
           </DialogTrigger>
         )}
         <DialogContent>
           <VisuallyHidden>
-            <DialogTitle>About Meetily</DialogTitle>
+            <DialogTitle>About {BRAND.productName}</DialogTitle>
           </VisuallyHidden>
           <About />
         </DialogContent>

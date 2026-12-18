@@ -8,10 +8,14 @@ static ANALYTICS_CLIENT: std::sync::Mutex<Option<Arc<AnalyticsClient>>> = std::s
 
 #[command]
 pub async fn init_analytics() -> Result<(), String> {
+    // Analytics only runs when the build supplies a PostHog project key, e.g.
+    // `NEATO_REWIND_POSTHOG_KEY=phc_... pnpm run tauri:build`. Without one the
+    // client is a no-op, so no usage data leaves the machine.
+    let api_key = option_env!("NEATO_REWIND_POSTHOG_KEY").unwrap_or("").trim();
     let config = AnalyticsConfig {
-        api_key: "phc_ohznXPkRSJYWmrfez9mYxtXv5U5Nekq3iiUts87dJfcr".to_string(),
+        api_key: api_key.to_string(),
         host: Some("https://us.i.posthog.com".to_string()),
-        enabled: true,
+        enabled: !api_key.is_empty(),
     };
     
     let client = Arc::new(AnalyticsClient::new(config).await);

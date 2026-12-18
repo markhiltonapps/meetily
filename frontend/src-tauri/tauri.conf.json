@@ -1,8 +1,8 @@
 {
     "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-    "productName": "meetily",
+    "productName": "Neato_Rewind",
     "version": "0.5.1",
-    "identifier": "com.meetily.ai",
+    "identifier": "com.neatoventures.rewind",
     "build": {
         "frontendDist": "../out",
         "devUrl": "http://localhost:3118",
@@ -12,7 +12,7 @@
     "app": {
         "windows": [
             {
-                "title": "meetily",
+                "title": "Neato_Rewind",
                 "width": 1100,
                 "height": 700,
                 "preventOverflow": true,
@@ -81,11 +81,12 @@
     },
     "bundle": {
         "active": true,
-        "shortDescription": "Privacy-first AI meeting note taker",
-        "longDescription": "Meetily Community Edition is a free, open-source AI meeting assistant. Record meetings, transcribe audio locally and create AI summaries using local models or a provider you choose. Your recordings and transcripts stay on your device.",
+        "shortDescription": "Private AI meeting recorder, transcripts and summaries",
+        "longDescription": "Neato_Rewind by Neato Ventures records your meetings, transcribes them on your device and writes AI summaries with local models or a provider you choose. Your recordings and transcripts stay on your machine.",
         "category": "Productivity",
-        "publisher": "Meetily",
-        "homepage": "https://meetily.ai",
+        "publisher": "Neato Ventures",
+        "copyright": "Copyright (c) 2026 Neato Ventures. Portions copyright (c) 2024 Zackriya Solutions (MIT License).",
+        "homepage": "https://www.neatoventures.com",
         "targets": [
             "deb",
             "appimage",
@@ -130,7 +131,7 @@
         "updater": {
             "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEVDQTYzMUQ3ODc5N0M4MkEKUldRcXlKZUgxekdtN09DRkVWSHNpZlJseEVOUmpNd1dDSTNaLzZ3MXJGTnY3WW1pdnlOYjBpbkIK",
             "endpoints": [
-                "https://github.com/Zackriya-Solutions/meeting-minutes/releases/latest/download/latest.json"
+                "https://github.com/markhiltonapps/meetily/releases/latest/download/latest.json"
             ]
         }
     }

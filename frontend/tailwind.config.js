@@ -9,11 +9,67 @@ module.exports = {
   theme: {
   	extend: {
   		fontFamily: {
-  			sans: [
-  				'var(--font-source-sans-3)'
-  			]
+  			// Brand: Outfit for body copy, Space Mono for headings, labels and buttons.
+  			sans: ['var(--font-outfit)', 'system-ui', 'sans-serif'],
+  			display: ['var(--font-space-mono)', 'ui-monospace', 'monospace'],
+  			mono: ['var(--font-space-mono)', 'ui-monospace', 'monospace']
+  		},
+  		boxShadow: {
+  			// Brand: depth is printed, not lit. Hard, unblurred offset shadows in retro brown.
+  			sm: '2px 2px 0 rgb(128 76 55 / 0.15)',
+  			DEFAULT: '3px 3px 0 rgb(128 76 55 / 0.16)',
+  			md: '4px 4px 0 rgb(128 76 55 / 0.17)',
+  			lg: '5px 5px 0 rgb(128 76 55 / 0.18)',
+  			xl: '6px 6px 0 rgb(128 76 55 / 0.20)',
+  			'2xl': '8px 8px 0 rgb(128 76 55 / 0.20)',
+  			plate: '5px 5px 0 rgb(128 76 55 / 0.18)',
+  			'plate-hover': '7px 7px 0 rgb(69 196 194 / 0.35)'
   		},
   		colors: {
+  			// Neato Ventures palette. See src/lib/brand.ts and the brand guidelines.
+  			brand: {
+  				cream: '#F6F5EE',
+  				plate: '#F0EEE6',
+  				ink: '#291A14',
+  				teal: '#45C4C2',
+  				'teal-ink': '#1E6B6B',
+  				orange: '#F75A33',
+  				'orange-ink': '#A53012',
+  				mustard: '#F2C84A',
+  				retro: '#804C37',
+  				border: '#CFC2BE',
+  				bezel: '#2A1B14',
+  				phosphor: '#A8F7C9'
+  			},
+  			// Brand rule: never pure white or cool grey. White maps to cream, grey to warm browns.
+  			white: '#F6F5EE',
+  			gray: {
+  				50: '#F6F5EE',
+  				100: '#F0EEE6',
+  				200: '#E4DED6',
+  				300: '#CFC2BE',
+  				400: '#A2918A',
+  				500: '#74625A',
+  				600: '#5A4840',
+  				700: '#44332C',
+  				800: '#34241E',
+  				900: '#291A14',
+  				950: '#1A0F0B'
+  			},
+  			// Brand rule: teal is structure and status. Former blue accents become teal.
+  			blue: {
+  				50: '#EDF9F9',
+  				100: '#D3F1F0',
+  				200: '#A9E3E2',
+  				300: '#78D3D1',
+  				400: '#45C4C2',
+  				500: '#2B9593',
+  				600: '#1E7473',
+  				700: '#1E6B6B',
+  				800: '#185353',
+  				900: '#134444',
+  				950: '#0C2A2A'
+  			},
   			background: 'hsl(var(--background))',
   			foreground: 'hsl(var(--foreground))',
   			border: 'hsl(var(--border))',

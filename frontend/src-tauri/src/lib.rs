@@ -39,6 +39,7 @@ pub(crate) use perf_trace;
 pub mod analytics;
 pub mod api;
 pub mod audio;
+pub mod branding;
 pub mod config;
 pub mod console_utils;
 pub mod database;
@@ -588,10 +589,10 @@ pub fn run() {
             match split_startup_logger(_app.handle(), app_data_dir, verbose) {
                 Ok(((level, logger), persistent)) => {
                     if tauri_plugin_log::attach_logger(level, logger).is_err() || !persistent {
-                        eprintln!("Meetily logging is unavailable or degraded.");
+                        eprintln!("{} logging is unavailable or degraded.", branding::PRODUCT_NAME);
                     }
                 }
-                Err(_) => eprintln!("Meetily logging is unavailable or degraded."),
+                Err(_) => eprintln!("{} logging is unavailable or degraded.", branding::PRODUCT_NAME),
             }
 
             log::info!("Starting application...");

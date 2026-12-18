@@ -19,3 +19,19 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+## Modifications
+
+Neato_Rewind is a modified version of Meetily. The MIT License notice above
+covers the original Meetily software and must be kept with all copies or
+substantial portions of it.
+
+Copyright (c) 2026 Neato Ventures
+
+All modifications made by Neato Ventures, including the Neato_Rewind name,
+branding, logos, icons and design, are copyright (c) 2026 Neato Ventures.
+All rights reserved, except where the MIT License above applies to the
+original Meetily software. The Neato Ventures and Neato_Rewind names and marks
+are not licensed under the MIT License.

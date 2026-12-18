@@ -291,7 +291,7 @@ impl ParakeetEngine {
                 dirs::data_dir()
                     .or_else(|| dirs::home_dir())
                     .ok_or_else(|| anyhow!("Could not find system data directory"))?
-                    .join("Meetily")
+                    .join(crate::branding::DATA_FOLDER_NAME)
                     .join("models")
                     .join("parakeet")
             }
@@ -855,7 +855,7 @@ impl ParakeetEngine {
             .map_err(|error| anyhow!("Failed to create model directory: {}", error))?;
 
         let client = reqwest::Client::builder()
-            .user_agent(concat!("Meetily/", env!("CARGO_PKG_VERSION")))
+            .user_agent(crate::branding::user_agent())
             .tcp_nodelay(true)
             .pool_max_idle_per_host(1)
             .timeout(Duration::from_secs(3600))
@@ -1301,10 +1301,10 @@ mod tests {
                 let request = read_request(&mut socket).await;
                 assert!(
                     request.to_ascii_lowercase().contains(&format!(
-                        "user-agent: meetily/{}",
-                        env!("CARGO_PKG_VERSION")
+                        "user-agent: {}",
+                        crate::branding::user_agent().to_ascii_lowercase()
                     )),
-                    "download request is missing the Meetily user agent: {request}"
+                    "download request is missing the product user agent: {request}"
                 );
                 assert!(
                     request.starts_with(&format!("GET /{} HTTP/", expected.filename)),
