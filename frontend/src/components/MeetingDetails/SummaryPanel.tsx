@@ -9,7 +9,8 @@ import { SummaryUpdaterButtonGroup } from './SummaryUpdaterButtonGroup';
 import Analytics from '@/lib/analytics';
 import { useEffect, useRef, useState, RefObject } from 'react';
 import { toast } from 'sonner';
-import { Languages, ChevronDown } from 'lucide-react';
+import { Languages, ChevronDown, MessageSquareText } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { LanguagePickerPopover } from '@/components/LanguagePickerPopover';
@@ -210,6 +211,7 @@ export function SummaryPanel({
     void persistLatestLanguageSelection();
   };
 
+  const router = useRouter();
   const isSummaryLoading = summaryStatus === 'processing' || summaryStatus === 'summarizing' || summaryStatus === 'regenerating';
   const hasSummary = hasVisibleSummaryContent(aiSummary);
 
@@ -265,6 +267,23 @@ export function SummaryPanel({
               languageSlot={transcripts.length > 0 || hasSummary ? languageSlot : undefined}
             />
           </div>
+
+          {transcripts.length > 0 && (
+            <div className="flex-shrink-0">
+              <Button
+                variant="outline"
+                size="sm"
+                title="Ask questions about this meeting"
+                onClick={() => {
+                  Analytics.trackButtonClick('ask_meeting', 'meeting_details');
+                  router.push(`/ask?meeting=${encodeURIComponent(meeting.id)}`);
+                }}
+              >
+                <MessageSquareText />
+                <span className="hidden @[40rem]:inline">Ask</span>
+              </Button>
+            </div>
+          )}
 
           {hasSummary && !isSummaryLoading && (
             <div className="flex-shrink-0">

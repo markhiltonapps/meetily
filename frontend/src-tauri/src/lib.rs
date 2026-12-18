@@ -38,8 +38,10 @@ pub(crate) use perf_trace;
 // Declare audio module
 pub mod analytics;
 pub mod api;
+pub mod ask;
 pub mod audio;
 pub mod branding;
+pub mod call_detection;
 pub mod config;
 pub mod console_utils;
 pub mod database;
@@ -632,6 +634,9 @@ pub fn run() {
                 log::error!("Failed to create system tray: {}", e);
             }
 
+            // Watch for calls (another app using the microphone) and offer to record
+            call_detection::start(_app.handle().clone());
+
             // Initialize notification system with proper defaults
             log::info!("Initializing notification system...");
             let app_for_notif = _app.handle().clone();
@@ -862,6 +867,11 @@ pub fn run() {
             groq::groq::get_groq_models,
             api::api_get_meetings,
             api::api_search_transcripts,
+            ask::ask_meetings,
+            call_detection::get_call_detection_settings,
+            call_detection::set_call_detection_enabled,
+            call_detection::ignore_call_app,
+            call_detection::unignore_call_app,
             api::api_get_profile,
             api::api_save_profile,
             api::api_update_profile,
