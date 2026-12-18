@@ -701,10 +701,36 @@ pub fn run() {
             // }
 
             // Initialize database (handles first launch detection and conditional setup)
-            tauri::async_runtime::block_on(async {
+            // A database failure used to panic here, which closed the app with no message.
+            // Show the reason and where the data lives, then exit when the user closes it.
+            if let Err(e) = tauri::async_runtime::block_on(async {
                 database::setup::initialize_database_on_startup(&_app.handle()).await
-            })
-            .expect("Failed to initialize database");
+            }) {
+                log::error!("Database initialization failed at startup: {}", e);
+                use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+                let handle = _app.handle().clone();
+                let data_dir = handle
+                    .path()
+                    .app_data_dir()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default();
+                let exit_handle = handle.clone();
+                handle
+                    .dialog()
+                    .message(format!(
+                        "{} could not open its meetings database, so it has to close.\n\n\
+                         Details: {}\n\n\
+                         Data folder: {}\n\n\
+                         Contact {} support with this message.",
+                        branding::PRODUCT_NAME,
+                        e,
+                        data_dir,
+                        branding::COMPANY_NAME
+                    ))
+                    .title(format!("{} could not start", branding::PRODUCT_NAME))
+                    .kind(MessageDialogKind::Error)
+                    .show(move |_| exit_handle.exit(1));
+            }
 
             // Initialize bundled templates directory for dynamic template discovery
             log::info!("Initializing bundled templates directory...");
