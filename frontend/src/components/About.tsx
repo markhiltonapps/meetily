@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { invoke } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
 import { Wordmark } from './Wordmark';
+import { Mascot } from './Mascot';
 import { BRAND } from '@/lib/brand';
 import AnalyticsConsentSwitch from "./AnalyticsConsentSwitch";
 import { UpdateDialog } from "./UpdateDialog";
@@ -62,6 +63,7 @@ export function About() {
         <div className="p-4 space-y-4 h-[80vh] overflow-y-auto">
             {/* Compact Header */}
             <div className="text-center">
+                <Mascot size={88} className="mx-auto mb-2" />
                 <div className="mb-2 text-lg">
                     <Wordmark />
                 </div>

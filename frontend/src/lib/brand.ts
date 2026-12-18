@@ -17,4 +17,7 @@ export const BRAND = {
   supportEmail: 'hello@neatoventures.com',
   /** Must be an HTTPS URL: the native link opener rejects other schemes. */
   privacyPolicyUrl: 'https://github.com/markhiltonapps/meetily/blob/main/PRIVACY_POLICY.md',
+  /** Mascot image (transparent PNG, square). Replace public/mascot.png to change it. */
+  mascotSrc: '/mascot.png',
+  mascotAlt: 'Neato_Rewind mascot',
 } as const;

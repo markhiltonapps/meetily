@@ -391,8 +391,10 @@ export function DownloadProgressStep() {
         window.location.reload();
       } catch (error) {
         console.error('Failed to complete onboarding:', error);
+        const reason = error instanceof Error ? error.message : String(error ?? '');
         toast.error('Failed to complete setup', {
-          description: 'Please try again.',
+          description: reason ? `${reason}. Please try again.` : 'Please try again.',
+          duration: 10000,
         });
         setIsCompleting(false);
       }
@@ -449,7 +451,7 @@ export function DownloadProgressStep() {
           </div>
           <div className="flex items-center justify-between text-sm">
             <span className="text-gray-600">
-              {state.downloadedMb.toFixed(1)} {sizeUnit} / {state.totalMb.toFixed(1)} {sizeUnit}
+              {(state.status === 'completed' ? state.totalMb : state.downloadedMb).toFixed(1)} {sizeUnit} / {state.totalMb.toFixed(1)} {sizeUnit}
             </span>
             <div className="flex items-center gap-2">
               {state.speedMbps > 0 && (

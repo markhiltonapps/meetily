@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { OnboardingContainer } from '../OnboardingContainer';
 import { PermissionRow } from '../shared';
 import { useOnboarding } from '@/contexts/OnboardingContext';
+import { toast } from 'sonner';
 
 export function PermissionsStep() {
   const { setPermissionStatus, setPermissionsSkipped, permissions, completeOnboarding } = useOnboarding();
@@ -99,6 +100,11 @@ export function PermissionsStep() {
       window.location.reload();
     } catch (error) {
       console.error('Failed to complete onboarding:', error);
+      const reason = error instanceof Error ? error.message : String(error ?? '');
+      toast.error('Failed to complete setup', {
+        description: reason ? `${reason}. Please try again.` : 'Please try again.',
+        duration: 10000,
+      });
     }
   };
 

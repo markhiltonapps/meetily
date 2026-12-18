@@ -6,6 +6,7 @@ import { ConfidenceIndicator } from './ConfidenceIndicator';
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 import { RecordingStatusBar } from './RecordingStatusBar';
 import { motion, AnimatePresence } from 'framer-motion';
+import { Mascot } from '@/components/Mascot';
 
 interface TranscriptViewProps {
   transcripts: Transcript[];
@@ -370,6 +371,7 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({ transcripts, isR
             </>
           ) : (
             <>
+              <Mascot size={112} animate className="mx-auto mb-3" />
               <p className="text-lg font-semibold">Welcome to Neato_Rewind!</p>
               <p className="text-xs mt-1">Start recording to see live transcription</p>
             </>

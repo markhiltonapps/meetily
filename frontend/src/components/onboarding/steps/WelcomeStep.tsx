@@ -2,7 +2,7 @@ import React from 'react';
 import { Lock, Sparkles, Cpu } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { OnboardingContainer } from '../OnboardingContainer';
-import { BrandMark } from '@/components/Wordmark';
+import { Mascot } from '@/components/Mascot';
 import { useOnboarding } from '@/contexts/OnboardingContext';
 
 export function WelcomeStep() {
@@ -31,8 +31,8 @@ export function WelcomeStep() {
       hideProgress={true}
     >
       <div className="flex flex-col items-center space-y-10">
-        {/* Brand mark */}
-        <BrandMark className="h-14 w-14" />
+        {/* Mascot says hello */}
+        <Mascot size={128} animate />
 
         {/* Features Card */}
         <div className="w-full max-w-md bg-white rounded-lg border border-gray-200 shadow-sm p-6 space-y-4">

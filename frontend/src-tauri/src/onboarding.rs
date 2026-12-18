@@ -1,10 +1,11 @@
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_store::StoreExt;
 use log::{info, warn, error};
 use anyhow::Result;
 
 use crate::state::AppState;
+use crate::database::manager::DatabaseManager;
 use crate::database::repositories::setting::SettingsRepository;
 
 
@@ -168,15 +169,32 @@ pub async fn reset_onboarding_status_cmd<R: Runtime>(
 }
 
 #[tauri::command]
-pub async fn complete_onboarding<R: Runtime>(
-    app: AppHandle<R>,
-    state: tauri::State<'_, AppState>,
+pub async fn complete_onboarding(
+    app: AppHandle,
     model: String,
 ) -> Result<(), String> {
     info!("Completing onboarding with builtin-ai model: {}", model);
 
+    // The database is normally created in the background when onboarding starts.
+    // If that did not happen (or failed), create it now instead of failing setup.
+    let pool = match app.try_state::<AppState>() {
+        Some(state) => state.db_manager.pool().clone(),
+        None => {
+            warn!("Database not ready when completing onboarding - initializing it now");
+            let db_manager = DatabaseManager::new_from_app_handle(&app)
+                .await
+                .map_err(|e| {
+                    error!("Failed to initialize database during onboarding: {}", e);
+                    format!("Could not create the meetings database: {}", e)
+                })?;
+            let pool = db_manager.pool().clone();
+            app.manage(AppState { db_manager });
+            pool
+        }
+    };
+    let pool = &pool;
+
     // Step 1: Save model configuration to SQLite database FIRST
-    let pool = state.db_manager.pool();
 
     // Onboarding always uses builtin-ai (local LLM)
     if let Err(e) = SettingsRepository::save_model_config(

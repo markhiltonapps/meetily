@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
 import { BRAND } from '@/lib/brand';
+import { Mascot } from '@/components/Mascot';
 
 interface FeedbackCard {
   title: string;
@@ -65,8 +66,13 @@ export default function FeedbackPage() {
           <ArrowLeft aria-hidden="true" className="h-4 w-4" />
           Back
         </button>
-        <p className="mt-6 font-display text-xs uppercase tracking-[0.25em] text-brand-teal-ink">★ Support ★</p>
-        <h1 className="mt-2 mb-8 font-display text-2xl font-bold uppercase tracking-[0.02em] text-gray-900">Send feedback</h1>
+        <div className="mt-6 mb-8 flex items-center gap-4">
+          <Mascot size={80} />
+          <div>
+            <p className="font-display text-xs uppercase tracking-[0.25em] text-brand-teal-ink">★ Support ★</p>
+            <h1 className="mt-2 font-display text-2xl font-bold uppercase tracking-[0.02em] text-gray-900">Send feedback</h1>
+          </div>
+        </div>
 
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-5">
           {cards.map(card => (
