@@ -55,9 +55,12 @@ afterEach(async () => {
   else Reflect.deleteProperty(globalThis, 'document');
 });
 
-test('collapsed logo uses the bundled pencil without a doodle', async () => {
+const currentImageSrc = () => renderer!.root.findAllByType('img')[0]?.props.src ?? null;
+
+test('collapsed logo uses the brand atom mark without a doodle', async () => {
   await act(async () => { renderer = create(<Logo isCollapsed doodlePath={null} />); });
-  expect(renderer!.root.findByType('img').props.src).toBe('/logo-collapsed.png');
+  expect(renderer!.root.findAllByType('img')).toHaveLength(0);
+  expect(renderer!.root.findAllByType('svg').length).toBeGreaterThan(0);
   expect(JSON.stringify(renderer!.toJSON())).not.toContain('asset://');
 });
 
@@ -65,9 +68,10 @@ test('collapsed logo shows the local doodle and falls back on image failure', as
   await act(async () => { renderer = create(<Logo isCollapsed doodlePath="/tmp/doodle.png" doodleDate="2026-11-09" />); });
   const image = renderer!.root.findByType('img');
   expect(image.props.src).toMatch(/^asset:\/\/localhost\/tmp\/doodle\.png\?d=\d{4}-\d{2}-\d{2}$/);
-  expect(image.props.alt).toBe('Meetily');
+  expect(image.props.alt).toBe('Neato_Rewind');
   await act(async () => image.props.onError());
-  expect(renderer!.root.findByType('img').props.src).toBe('/logo-collapsed.png');
+  expect(renderer!.root.findAllByType('img')).toHaveLength(0);
+  expect(renderer!.root.findAllByType('svg').length).toBeGreaterThan(0);
 });
 
 test('a new doodle path retries after an image failure', async () => {
@@ -80,8 +84,9 @@ test('a new doodle path retries after an image failure', async () => {
 test('expanded logo keeps its text even when a doodle is available', async () => {
   await act(async () => { renderer = create(<Logo isCollapsed={false} doodlePath="/tmp/doodle.png" doodleDate="2026-11-09" />); });
   expect(renderer!.root.findAllByType('img')).toHaveLength(0);
-  expect(renderer!.root.findByType('button').props['aria-label']).toBe('About Meetily');
-  expect(renderer!.root.findByType('button').findByType('span').children).toEqual(['Meetily']);
+  expect(renderer!.root.findByType('button').props['aria-label']).toBe('About Neato_Rewind');
+  const tree = JSON.stringify(renderer!.toJSON());
+  for (const part of ['"Neato"', '"_"', '"Rewind"']) expect(tree).toContain(part);
 });
 
 for (const failedYesterday of [false, true]) {
@@ -94,7 +99,7 @@ for (const failedYesterday of [false, true]) {
     await act(async () => { renderer = create(<SidebarProvider><SidebarLogo /></SidebarProvider>); });
     expect(renderer!.root.findByType('img').props.src).toBe('asset://localhost/tmp/doodle.png?d=2026-11-09');
     if (failedYesterday) await act(async () => renderer!.root.findByType('img').props.onError());
-    const previousSrc = renderer!.root.findByType('img').props.src;
+    const previousSrc = currentImageSrc();
 
     setSystemTime(new Date('2026-11-10T12:00:00Z'));
     page.visibilityState = 'hidden';
@@ -105,7 +110,7 @@ for (const failedYesterday of [false, true]) {
     page.visibilityState = 'visible';
     await act(async () => { page.dispatchEvent(new Event('visibilitychange')); });
     expect(invoke.mock.calls.filter(([command]) => command === 'doodle_sync')).toHaveLength(2);
-    expect(renderer!.root.findByType('img').props.src).toBe(previousSrc);
+    expect(currentImageSrc()).toBe(previousSrc);
     await act(async () => { finishSync('/tmp/doodle.png'); });
     expect(renderer!.root.findByType('img').props.src).toBe('asset://localhost/tmp/doodle.png?d=2026-11-10');
 

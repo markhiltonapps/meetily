@@ -2,6 +2,7 @@ import React from 'react';
 import { Lock, Sparkles, Cpu } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { OnboardingContainer } from '../OnboardingContainer';
+import { BrandMark } from '@/components/Wordmark';
 import { useOnboarding } from '@/contexts/OnboardingContext';
 
 export function WelcomeStep() {
@@ -24,14 +25,14 @@ export function WelcomeStep() {
 
   return (
     <OnboardingContainer
-      title="Welcome to Meetily"
+      title="Welcome to Neato_Rewind"
       description="Record. Transcribe. Summarize. All on your device."
       step={1}
       hideProgress={true}
     >
       <div className="flex flex-col items-center space-y-10">
-        {/* Divider */}
-        <div className="w-16 h-px bg-gray-300" />
+        {/* Brand mark */}
+        <BrandMark className="h-14 w-14" />
 
         {/* Features Card */}
         <div className="w-full max-w-md bg-white rounded-lg border border-gray-200 shadow-sm p-6 space-y-4">
@@ -54,7 +55,7 @@ export function WelcomeStep() {
         <div className="w-full max-w-xs space-y-3">
           <Button
             onClick={goNext}
-            className="w-full h-11 bg-gray-900 hover:bg-gray-800 text-white"
+            className="w-full h-11 bg-brand-orange hover:bg-brand-orange/90 text-brand-cream shadow-plate"
           >
             Get Started
           </Button>
