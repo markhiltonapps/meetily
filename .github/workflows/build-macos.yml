@@ -15,7 +15,7 @@ on:
         description: 'Sign the build'
         required: true
         type: boolean
-        default: true
+        default: false
       upload-artifacts:
         description: 'Upload build artifacts'
         required: true
@@ -55,16 +55,24 @@ jobs:
       - name: Determine build profile
         id: build-profile
         shell: bash
+        env:
+          HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
         run: |
           if [[ "${{ github.event.inputs.build-type }}" == "debug" ]]; then
             echo "profile=debug" >> "$GITHUB_OUTPUT"
-            echo "args=--debug" >> "$GITHUB_OUTPUT"
+            ARGS="--debug"
             echo "Build profile: debug"
           else
             echo "profile=release" >> "$GITHUB_OUTPUT"
-            echo "args=" >> "$GITHUB_OUTPUT"
+            ARGS=""
             echo "Build profile: release"
           fi
+          # Without an updater signing key, build a test installer with no update files
+          if [[ "$HAS_UPDATER_KEY" != "true" ]]; then
+            ARGS="$ARGS --config src-tauri/tauri.no-updater.conf.json"
+            echo "::warning::TAURI_SIGNING_PRIVATE_KEY is not set: building without updater artifacts (test build only)"
+          fi
+          echo "args=$ARGS" >> "$GITHUB_OUTPUT"
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4

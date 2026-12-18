@@ -61,6 +61,7 @@ The bundle identifier (`com.neatoventures.rewind`) decides where user data is st
 
 ## Release setup
 
+- **Test builds.** In GitHub, open **Actions**, pick **Build and Test - Windows** (or macOS / Linux), click **Run workflow** and download the installer from the run's **Artifacts**. Without a `TAURI_SIGNING_PRIVATE_KEY` secret the workflows build test installers with no update files (`frontend/src-tauri/tauri.no-updater.conf.json`). Test builds are unsigned, so Windows SmartScreen and macOS Gatekeeper warn on first launch.
 - **Auto-updates.** The app checks `https://github.com/markhiltonapps/meetily/releases/latest/download/latest.json`. Generate your own signing key with `pnpm tauri signer generate`, put the public key in `plugins.updater.pubkey` in `tauri.conf.json`, and set `TAURI_SIGNING_PRIVATE_KEY` when building. Until you do, update checks fail safely and installers will not update.
 - **Code signing.** Configure Apple and Windows signing for your company before distributing installers.
 - **Usage analytics (optional).** Off unless the build sets `NEATO_REWIND_POSTHOG_KEY` to your own PostHog project key. Users can still turn it off in the app.
