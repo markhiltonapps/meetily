@@ -16,11 +16,6 @@ on:
         required: true
         type: boolean
         default: false
-      upload-artifacts:
-        description: 'Upload build artifacts'
-        required: true
-        type: boolean
-        default: true
 
 # Cancel duplicate workflow runs
 concurrency:
@@ -251,7 +246,6 @@ jobs:
           fi
 
       - name: Upload artifacts
-        if: ${{ github.event.inputs.upload-artifacts == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: neato-rewind-macos-aarch64-${{ steps.build-profile.outputs.profile }}-${{ steps.get-version.outputs.version }}
