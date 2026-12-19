@@ -158,6 +158,12 @@ fn resume_recording_handler<R: Runtime>(app: &AppHandle<R>) {
     });
 }
 
+/// Stop the running recording, as the tray menu's Stop does. The main window
+/// then saves the meeting and, when turned on, writes the summary.
+pub(crate) fn stop_recording<R: Runtime>(app: &AppHandle<R>) {
+    stop_recording_handler(app);
+}
+
 fn stop_recording_handler<R: Runtime>(app: &AppHandle<R>) {
     // Immediately show stopping state
     set_tray_state(app, RecordingState::Stopping);

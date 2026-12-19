@@ -3,6 +3,10 @@
 //!
 //! The app never starts recording on its own here; it only asks. Recording
 //! people without telling them is illegal in many places.
+//!
+//! When the call app lets go of the microphone during a recording, it also
+//! offers to stop the recording and write the summary. It never stops one
+//! on its own.
 
 pub mod platform;
 pub mod prompt_window;
@@ -22,6 +26,9 @@ const POLL_INTERVAL: Duration = Duration::from_secs(3);
 /// and reconnects shouldn't prompt again).
 const REPROMPT_COOLDOWN: Duration = Duration::from_secs(120);
 const SETTINGS_FILE: &str = "call_detection.json";
+/// How long the microphone must stay free before "the call ended" is
+/// offered, so a call app briefly releasing it doesn't interrupt.
+const END_GRACE: Duration = Duration::from_secs(6);
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -152,6 +159,56 @@ impl DetectorState {
     }
 }
 
+/// Decides when to offer stopping a recording because the call ended.
+/// Asks at most once per recording.
+#[derive(Default)]
+pub struct EndOfCallState {
+    /// The call app that let go of the microphone, and when.
+    quiet_since: Option<(MicApp, Instant)>,
+    asked: bool,
+}
+
+impl EndOfCallState {
+    /// `ended`: apps that stopped using the microphone on this poll.
+    /// `current`: other apps still using it. Returns the app whose call
+    /// ended once the microphone has stayed free for [`END_GRACE`].
+    pub fn step(
+        &mut self,
+        ended: &[MicApp],
+        current: &[MicApp],
+        recording: bool,
+        enabled: bool,
+        now: Instant,
+    ) -> Option<MicApp> {
+        if !recording {
+            *self = Self::default();
+            return None;
+        }
+        if !enabled || self.asked {
+            return None;
+        }
+        if !current.is_empty() {
+            // Still on a call (or a new one started): not over yet.
+            self.quiet_since = None;
+            return None;
+        }
+        if self.quiet_since.is_none() {
+            if let Some(app) = ended.first() {
+                self.quiet_since = Some((app.clone(), now));
+            }
+        }
+        match &self.quiet_since {
+            Some((app, since)) if now.duration_since(*since) >= END_GRACE => {
+                let app = app.clone();
+                self.quiet_since = None;
+                self.asked = true;
+                Some(app)
+            }
+            _ => None,
+        }
+    }
+}
+
 /// Start the background detector. Safe to call once at startup.
 pub fn start<R: Runtime>(app: AppHandle<R>) {
     if !platform::detection_supported() {
@@ -161,15 +218,21 @@ pub fn start<R: Runtime>(app: AppHandle<R>) {
     info!("Starting call detection");
     tauri::async_runtime::spawn(async move {
         let mut state = DetectorState::default();
+        let mut end_of_call = EndOfCallState::default();
+        // Names of apps seen on the last poll, to name a call once it ends.
+        let mut last_seen: HashMap<String, String> = HashMap::new();
         let mut last_logged: Option<Vec<String>> = None;
         loop {
             tokio::time::sleep(POLL_INTERVAL).await;
 
             let settings = load_settings(&app);
             let recording = crate::audio::recording_commands::is_recording().await;
-            // Recording started some other way: the question no longer applies.
-            if recording && prompt_window::is_open() {
-                prompt_window::close(&app);
+            // Recording started or stopped some other way: the open
+            // question no longer applies.
+            match prompt_window::open_kind() {
+                Some(prompt_window::PromptKind::Started) if recording => prompt_window::close(&app),
+                Some(prompt_window::PromptKind::Ended) if !recording => prompt_window::close(&app),
+                _ => {}
             }
             let current = if settings.enabled {
                 match tokio::task::spawn_blocking(platform::apps_using_microphone).await {
@@ -195,7 +258,24 @@ pub fn start<R: Runtime>(app: AppHandle<R>) {
             }
             let ignored: HashSet<String> = settings.ignored_apps.iter().map(|a| a.id.clone()).collect();
 
-            for event in state.step(&current, recording, settings.enabled, &ignored, Instant::now()) {
+            let events = state.step(&current, recording, settings.enabled, &ignored, Instant::now());
+            let ended_calls: Vec<MicApp> = events
+                .iter()
+                .filter_map(|event| match event {
+                    DetectorEvent::Ended(id) if !ignored.contains(id) => Some(MicApp {
+                        id: id.clone(),
+                        name: last_seen.get(id).cloned().unwrap_or_else(|| "The call app".to_string()),
+                    }),
+                    _ => None,
+                })
+                .collect();
+            last_seen = current.iter().map(|a| (a.id.clone(), a.name.clone())).collect();
+            if let Some(call) = end_of_call.step(&ended_calls, &current, recording, settings.enabled, Instant::now()) {
+                info!("Call ended: {} stopped using the microphone during a recording", call.name);
+                prompt_window::show_call_ended(&app, CallDetectedPayload { app_id: call.id, app_name: call.name });
+            }
+
+            for event in events {
                 match event {
                     DetectorEvent::Detected(mic_app) => {
                         let onboarded = crate::onboarding::load_onboarding_status(&app)
@@ -212,7 +292,7 @@ pub fn start<R: Runtime>(app: AppHandle<R>) {
                         );
                     }
                     DetectorEvent::Ended(app_id) => {
-                        prompt_window::close_if_for(&app, &app_id);
+                        prompt_window::close_start_prompt_for(&app, &app_id);
                         let _ = app.emit("call-ended", CallEndedPayload { app_id });
                     }
                 }
@@ -303,6 +383,48 @@ mod tests {
         // A new call later: prompt again.
         let later = t + Duration::from_secs(600);
         assert_eq!(s.step(&[app("zoom.exe")], false, true, &none, later).len(), 1);
+    }
+
+    #[test]
+    fn offers_to_stop_once_the_call_has_ended() {
+        let t0 = Instant::now();
+        let teams = app("teams");
+        let mut end = EndOfCallState::default();
+        // Call ends during a recording: wait for the grace period first.
+        assert_eq!(end.step(&[teams.clone()], &[], true, true, t0), None);
+        assert_eq!(end.step(&[], &[], true, true, t0 + Duration::from_secs(3)), None);
+        assert_eq!(end.step(&[], &[], true, true, t0 + END_GRACE), Some(teams.clone()));
+        // Only once per recording.
+        assert_eq!(end.step(&[teams.clone()], &[], true, true, t0 + Duration::from_secs(60)), None);
+        assert_eq!(end.step(&[], &[], true, true, t0 + Duration::from_secs(90)), None);
+        // A new recording can ask again.
+        assert_eq!(end.step(&[], &[], false, true, t0 + Duration::from_secs(100)), None);
+        let t1 = t0 + Duration::from_secs(200);
+        assert_eq!(end.step(&[teams.clone()], &[], true, true, t1), None);
+        assert_eq!(end.step(&[], &[], true, true, t1 + END_GRACE), Some(teams));
+    }
+
+    #[test]
+    fn no_stop_offer_while_the_mic_is_still_in_use_or_when_off() {
+        let t0 = Instant::now();
+        let teams = app("teams");
+        let zoom = app("zoom");
+        let mut end = EndOfCallState::default();
+        // Teams let go, but Zoom is still on the mic.
+        assert_eq!(end.step(&[teams.clone()], &[zoom.clone()], true, true, t0), None);
+        assert_eq!(end.step(&[], &[zoom], true, true, t0 + END_GRACE), None);
+        // Mic came back within the grace period: no offer.
+        let mut end = EndOfCallState::default();
+        assert_eq!(end.step(&[teams.clone()], &[], true, true, t0), None);
+        assert_eq!(end.step(&[], &[teams.clone()], true, true, t0 + Duration::from_secs(3)), None);
+        assert_eq!(end.step(&[], &[teams.clone()], true, true, t0 + END_GRACE), None);
+        // Not recording, or detection turned off.
+        let mut end = EndOfCallState::default();
+        assert_eq!(end.step(&[teams.clone()], &[], false, true, t0), None);
+        assert_eq!(end.step(&[], &[], false, true, t0 + END_GRACE), None);
+        let mut end = EndOfCallState::default();
+        assert_eq!(end.step(&[teams], &[], true, false, t0), None);
+        assert_eq!(end.step(&[], &[], true, false, t0 + END_GRACE), None);
     }
 
     #[test]

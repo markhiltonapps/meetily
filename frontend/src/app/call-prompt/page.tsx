@@ -3,19 +3,22 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Mic, X } from 'lucide-react';
+import { Mic, Square, X } from 'lucide-react';
 import { BRAND } from '@/lib/brand';
 import { useBlink } from '@/components/Mascot';
 
 interface PendingCall {
+  /** "started": record this call? "ended": stop the recording and summarize? */
+  kind: 'started' | 'ended';
   appId: string;
   appName: string;
 }
 
-type Answer = 'record' | 'dismiss' | 'ignore';
+type Answer = 'record' | 'dismiss' | 'ignore' | 'stop';
 
 /**
- * The corner card that asks whether to record a call. It runs in its own
+ * The corner card that asks whether to record a call, and, when the call
+ * ends during a recording, whether to stop and summarize. It runs in its own
  * small always-on-top window (see call_detection/prompt_window.rs), so it
  * shows even when the main window is minimised or hidden in the tray.
  */
@@ -26,9 +29,15 @@ export default function CallPromptPage() {
 
   useEffect(() => {
     invoke<PendingCall | null>('get_pending_call')
-      .then(setCall)
+      .then((pending) => {
+        setCall(pending);
+        setBusy(false);
+      })
       .catch((error) => console.error('Could not read the pending call', error));
-    const unlisten = listen<PendingCall>('call-prompt-update', (event) => setCall(event.payload)).catch((error) => {
+    const unlisten = listen<PendingCall>('call-prompt-update', (event) => {
+      setCall(event.payload);
+      setBusy(false);
+    }).catch((error) => {
       console.error('Could not listen for call updates', error);
       return () => {};
     });
@@ -48,6 +57,7 @@ export default function CallPromptPage() {
   };
 
   const appName = call?.appName ?? 'Another app';
+  const ended = call?.kind === 'ended';
 
   return (
     <main className="h-screen w-screen overflow-hidden bg-brand-cream p-0 select-none">
@@ -88,33 +98,67 @@ export default function CallPromptPage() {
         </span>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <p className="font-display text-[15px] font-bold text-brand-ink">Looks like a call started</p>
-          <p className="mt-1 pr-4 text-sm leading-snug text-gray-700">
-            <span className="font-semibold text-brand-ink">{appName}</span> is using your microphone. Record this call
-            with {BRAND.productName}?
-          </p>
-          <p className="mt-0.5 text-xs text-gray-500">Let everyone on the call know you&apos;re recording.</p>
+          {ended ? (
+            <>
+              <p className="font-display text-[15px] font-bold text-brand-ink">Looks like the call ended</p>
+              <p className="mt-1 pr-4 text-sm leading-snug text-gray-700">
+                <span className="font-semibold text-brand-ink">{appName}</span> stopped using your microphone. Stop
+                recording and write the summary?
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="font-display text-[15px] font-bold text-brand-ink">Looks like a call started</p>
+              <p className="mt-1 pr-4 text-sm leading-snug text-gray-700">
+                <span className="font-semibold text-brand-ink">{appName}</span> is using your microphone. Record this
+                call with {BRAND.productName}?
+              </p>
+              <p className="mt-0.5 text-xs text-gray-500">Let everyone on the call know you&apos;re recording.</p>
+            </>
+          )}
 
-          <div className="mt-auto flex items-center gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => answer('record')}
-              disabled={busy}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-red-500 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-600 disabled:opacity-60"
-            >
-              <Mic className="h-4 w-4" />
-              Record
-            </button>
-            <button
-              type="button"
-              onClick={() => answer('dismiss')}
-              disabled={busy}
-              className="whitespace-nowrap rounded-md border border-brand-border px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-60"
-            >
-              Not now
-            </button>
-          </div>
-          {call && (
+          {ended ? (
+            <div className="mt-auto flex items-center gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => answer('stop')}
+                disabled={busy}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-brand-teal-ink px-3 py-1.5 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-60"
+              >
+                <Square className="h-3.5 w-3.5 fill-current" />
+                Stop &amp; summarize
+              </button>
+              <button
+                type="button"
+                onClick={() => answer('dismiss')}
+                disabled={busy}
+                className="whitespace-nowrap rounded-md border border-brand-border px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-60"
+              >
+                Keep recording
+              </button>
+            </div>
+          ) : (
+            <div className="mt-auto flex items-center gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => answer('record')}
+                disabled={busy}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-red-500 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-600 disabled:opacity-60"
+              >
+                <Mic className="h-4 w-4" />
+                Record
+              </button>
+              <button
+                type="button"
+                onClick={() => answer('dismiss')}
+                disabled={busy}
+                className="whitespace-nowrap rounded-md border border-brand-border px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-60"
+              >
+                Not now
+              </button>
+            </div>
+          )}
+          {call && !ended && (
             <button
               type="button"
               onClick={() => answer('ignore')}
