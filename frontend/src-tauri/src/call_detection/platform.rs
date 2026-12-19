@@ -5,7 +5,9 @@
 /// An app that is currently using the microphone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MicApp {
-    /// Stable, lowercase key used for "don't ask again" (e.g. `ms-teams.exe`).
+    /// Stable, lowercase key used for "don't ask again". Known apps share one
+    /// key however they were found (`microsoft teams`); others use their
+    /// executable or package name (`someapp.exe`).
     pub id: String,
     /// Name shown to the user (e.g. `Microsoft Teams`).
     pub name: String,
@@ -13,14 +15,16 @@ pub struct MicApp {
 
 impl MicApp {
     pub fn from_identifier(identifier: &str) -> Self {
-        let id = identifier.trim().to_lowercase();
-        let name = friendly_app_name(&id);
-        MicApp { id, name }
+        let raw = identifier.trim().to_lowercase();
+        match known_app_name(&raw) {
+            Some(name) => MicApp { id: name.to_lowercase(), name: name.to_string() },
+            None => MicApp { name: friendly_app_name(&raw), id: raw },
+        }
     }
 }
 
-/// Map a process or package identifier to a name people recognise.
-pub fn friendly_app_name(id: &str) -> String {
+/// The display name of a well-known calling app or browser, if this is one.
+fn known_app_name(id: &str) -> Option<&'static str> {
     let id = id.to_lowercase();
     let stem = id.trim_end_matches(".exe").trim_end_matches(".app");
     let known: &[(&[&str], &str)] = &[
@@ -37,16 +41,25 @@ pub fn friendly_app_name(id: &str) -> String {
         (&["chrome", "google chrome"], "Google Chrome"),
         (&["msedge", "microsoft edge"], "Microsoft Edge"),
         (&["firefox"], "Firefox"),
+        (&["msedgewebview2"], "A web app"),
         (&["brave", "brave browser"], "Brave"),
         (&["opera"], "Opera"),
         (&["arc"], "Arc"),
         (&["safari"], "Safari"),
     ];
-    for (keys, name) in known {
-        if keys.iter().any(|k| *k == stem) {
-            return (*name).to_string();
-        }
+    known
+        .iter()
+        .find(|(keys, _)| keys.iter().any(|k| *k == stem))
+        .map(|(_, name)| *name)
+}
+
+/// Map a process or package identifier to a name people recognise.
+pub fn friendly_app_name(id: &str) -> String {
+    if let Some(name) = known_app_name(id) {
+        return name.to_string();
     }
+    let id = id.to_lowercase();
+    let stem = id.trim_end_matches(".exe").trim_end_matches(".app");
     // Unknown app: tidy up the file stem ("my-app" -> "My-app").
     let mut chars = stem.chars();
     match chars.next() {
@@ -81,42 +94,148 @@ pub fn is_own_app(id: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Windows: union of two sources, because neither sees every app.
+/// - The privacy registry (what drives the "app is using your microphone"
+///   indicator) covers apps that go through the permission system.
+/// - Active capture sessions in the Windows audio engine cover any app that
+///   is recording through shared-mode audio, whatever the registry says.
 #[cfg(target_os = "windows")]
 pub fn apps_using_microphone() -> Vec<MicApp> {
-    use winreg::enums::HKEY_CURRENT_USER;
-    use winreg::RegKey;
-
-    const BASE: &str = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
-
-    fn collect(key: &RegKey, non_packaged: bool, out: &mut Vec<MicApp>) {
-        for name in key.enum_keys().flatten() {
-            if !non_packaged && name.eq_ignore_ascii_case("NonPackaged") {
-                continue;
-            }
-            let Ok(sub) = key.open_subkey(&name) else { continue };
-            let start: u64 = sub.get_value("LastUsedTimeStart").unwrap_or(0);
-            let stop: u64 = sub.get_value("LastUsedTimeStop").unwrap_or(1);
-            // A start time with no stop time means the app has the mic open now.
-            if start > 0 && stop == 0 {
-                let identifier = identifier_from_windows_key(&name, non_packaged);
-                if !is_own_app(&identifier) {
-                    out.push(MicApp::from_identifier(&identifier));
-                }
-            }
-        }
-    }
-
-    let mut out = Vec::new();
-    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    if let Ok(root) = hkcu.open_subkey(BASE) {
-        collect(&root, false, &mut out);
-        if let Ok(non_packaged) = root.open_subkey("NonPackaged") {
-            collect(&non_packaged, true, &mut out);
-        }
-    }
+    let mut out = windows_probe::registry_apps();
+    out.extend(windows_probe::audio_session_apps());
+    out.retain(|app| !is_own_app(&app.id));
     out.sort_by(|a, b| a.id.cmp(&b.id));
     out.dedup_by(|a, b| a.id == b.id);
     out
+}
+
+#[cfg(target_os = "windows")]
+mod windows_probe {
+    use super::{identifier_from_windows_key, MicApp};
+
+    pub fn registry_apps() -> Vec<MicApp> {
+        use winreg::enums::HKEY_CURRENT_USER;
+        use winreg::RegKey;
+
+        const BASE: &str = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
+
+        fn collect(key: &RegKey, non_packaged: bool, out: &mut Vec<MicApp>) {
+            for name in key.enum_keys().flatten() {
+                if !non_packaged && name.eq_ignore_ascii_case("NonPackaged") {
+                    continue;
+                }
+                let Ok(sub) = key.open_subkey(&name) else { continue };
+                let start: u64 = sub.get_value("LastUsedTimeStart").unwrap_or(0);
+                let stop: u64 = sub.get_value("LastUsedTimeStop").unwrap_or(1);
+                // A start time with no stop time means the app has the mic open now.
+                if start > 0 && stop == 0 {
+                    out.push(MicApp::from_identifier(&identifier_from_windows_key(&name, non_packaged)));
+                }
+            }
+        }
+
+        let mut out = Vec::new();
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        if let Ok(root) = hkcu.open_subkey(BASE) {
+            collect(&root, false, &mut out);
+            if let Ok(non_packaged) = root.open_subkey("NonPackaged") {
+                collect(&non_packaged, true, &mut out);
+            }
+        }
+        out
+    }
+
+    /// Processes with an active capture session on any microphone.
+    pub fn audio_session_apps() -> Vec<MicApp> {
+        let pids = match unsafe { active_capture_pids() } {
+            Ok(pids) => pids,
+            Err(e) => {
+                log::debug!("Call detection: audio session probe failed: {}", e);
+                return Vec::new();
+            }
+        };
+        if pids.is_empty() {
+            return Vec::new();
+        }
+        names_for_pids(&pids).into_iter().map(|name| MicApp::from_identifier(&name)).collect()
+    }
+
+    unsafe fn active_capture_pids() -> windows::core::Result<Vec<u32>> {
+        use windows::core::Interface;
+        use windows::Win32::Media::Audio::{
+            eCapture, AudioSessionStateActive, IAudioSessionControl2, IAudioSessionManager2,
+            IMMDeviceEnumerator, MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
+        };
+        use windows::Win32::System::Com::{
+            CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED,
+        };
+
+        // Balanced with CoUninitialize only when this call initialised COM.
+        let initialised = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
+        let result = (|| {
+            let enumerator: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+            let devices = enumerator.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE)?;
+            let mut pids = Vec::new();
+            for i in 0..devices.GetCount()? {
+                let Ok(device) = devices.Item(i) else { continue };
+                let Ok(manager) = device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else { continue };
+                let Ok(sessions) = manager.GetSessionEnumerator() else { continue };
+                for j in 0..sessions.GetCount().unwrap_or(0) {
+                    let Ok(session) = sessions.GetSession(j) else { continue };
+                    if session.GetState().ok() != Some(AudioSessionStateActive) {
+                        continue;
+                    }
+                    let Ok(session2) = session.cast::<IAudioSessionControl2>() else { continue };
+                    if let Ok(pid) = session2.GetProcessId() {
+                        if pid != 0 && !pids.contains(&pid) {
+                            pids.push(pid);
+                        }
+                    }
+                }
+            }
+            Ok(pids)
+        })();
+        if initialised {
+            CoUninitialize();
+        }
+        result
+    }
+
+    /// Executable names for the given process ids. Browser-engine helpers
+    /// (WebView2, used by the new Teams) are named after the app hosting them.
+    fn names_for_pids(pids: &[u32]) -> Vec<String> {
+        use sysinfo::{Pid, ProcessesToUpdate, System};
+
+        let mut system = System::new();
+        system.refresh_processes(ProcessesToUpdate::All, true);
+        let mut names = Vec::new();
+        for pid in pids {
+            let mut current = system.process(Pid::from_u32(*pid));
+            let mut name = None;
+            // Walk up a few parents past helper processes.
+            for _ in 0..4 {
+                let Some(process) = current else { break };
+                let n = process.name().to_string_lossy().to_lowercase();
+                if is_helper_process(&n) {
+                    current = process.parent().and_then(|p| system.process(p));
+                    if name.is_none() {
+                        name = Some(n);
+                    }
+                    continue;
+                }
+                name = Some(n);
+                break;
+            }
+            if let Some(n) = name {
+                names.push(n);
+            }
+        }
+        names
+    }
+
+    fn is_helper_process(name: &str) -> bool {
+        matches!(name, "msedgewebview2.exe" | "ms-teams_modulehost.exe" | "audiodg.exe")
+    }
 }
 
 #[cfg(target_os = "macos")]

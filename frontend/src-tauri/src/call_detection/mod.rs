@@ -160,6 +160,7 @@ pub fn start<R: Runtime>(app: AppHandle<R>) {
     info!("Starting call detection");
     tauri::async_runtime::spawn(async move {
         let mut state = DetectorState::default();
+        let mut last_logged: Option<Vec<String>> = None;
         loop {
             tokio::time::sleep(POLL_INTERVAL).await;
 
@@ -176,6 +177,17 @@ pub fn start<R: Runtime>(app: AppHandle<R>) {
             } else {
                 Vec::new()
             };
+            // Log only when the set changes, so the log shows what was seen
+            // without a line every few seconds. App names only.
+            let names: Vec<String> = current.iter().map(|a| a.name.clone()).collect();
+            if last_logged.as_ref() != Some(&names) {
+                if names.is_empty() {
+                    info!("Call detection: no other app is using the microphone");
+                } else {
+                    info!("Call detection: microphone in use by {}", names.join(", "));
+                }
+                last_logged = Some(names);
+            }
             let ignored: HashSet<String> = settings.ignored_apps.iter().map(|a| a.id.clone()).collect();
 
             for event in state.step(&current, recording, settings.enabled, &ignored, Instant::now()) {
@@ -252,7 +264,7 @@ mod tests {
         assert!(s.step(&[app("ms-teams.exe")], false, true, &none, t).is_empty());
         // Call ends.
         let ev = s.step(&[], false, true, &none, t);
-        assert_eq!(ev, vec![DetectorEvent::Ended("ms-teams.exe".into())]);
+        assert_eq!(ev, vec![DetectorEvent::Ended("microsoft teams".into())]);
     }
 
     #[test]
@@ -272,7 +284,7 @@ mod tests {
         assert!(s.step(&[app("zoom.exe")], false, false, &HashSet::new(), t).is_empty());
 
         let mut s = DetectorState::default();
-        let ignored: HashSet<String> = ["zoom.exe".to_string()].into();
+        let ignored: HashSet<String> = [app("zoom.exe").id].into();
         assert!(s.step(&[app("zoom.exe")], false, true, &ignored, t).is_empty());
 
         let mut s = DetectorState::default();
@@ -296,6 +308,10 @@ mod tests {
         assert_eq!(app("MSTeams").name, "Microsoft Teams");
         assert_eq!(app("chrome.exe").name, "Google Chrome");
         assert_eq!(app("someapp.exe").name, "Someapp");
+        // The registry and the audio engine name Teams differently; both
+        // must map to one app so a call prompts once.
+        assert_eq!(app("MSTeams").id, app("ms-teams.exe").id);
+        assert_eq!(app("someapp.exe").id, "someapp.exe");
         assert!(platform::is_own_app("neato_rewind.exe"));
     }
 }
