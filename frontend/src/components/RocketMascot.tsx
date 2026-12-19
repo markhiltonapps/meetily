@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { useBlink } from './Mascot';
+import { SleepZs, useBlink } from './Mascot';
+import { useIdle } from '@/lib/mascot-mood';
 
 /**
  * The mascot flies in on its rocket packs, hovers, then waves.
@@ -65,7 +66,9 @@ interface RocketMascotProps {
 export function RocketMascot({ height = 150, className }: RocketMascotProps) {
   const reduceMotion = useReducedMotion();
   const [phase, setPhase] = useState<Phase>(() => (hasFlownIn ? 'waving' : 'arriving'));
-  const blinking = useBlink(phase !== 'arriving');
+  // Left alone for a while, it dozes off mid-air with its eyes shut.
+  const asleep = useIdle(phase === 'waving');
+  const blinking = useBlink(phase !== 'arriving' && !asleep) || asleep;
 
   useEffect(() => {
     hasFlownIn = true;
@@ -94,7 +97,7 @@ export function RocketMascot({ height = 150, className }: RocketMascotProps) {
   }
 
   const arriving = phase === 'arriving';
-  const flameStrength = arriving ? 1.45 : phase === 'hovering' ? 1 : 0.75;
+  const flameStrength = arriving ? 1.45 : phase === 'hovering' ? 1 : asleep ? 0.5 : 0.75;
 
   return (
     <div
@@ -126,6 +129,7 @@ export function RocketMascot({ height = 150, className }: RocketMascotProps) {
         >
           <PoseLayer pose={FLYING} scale={scale} visible={phase !== 'waving'} flames flameStrength={flameStrength} blinking={blinking} />
           <PoseLayer pose={WAVING} scale={scale} visible={phase === 'waving'} flames flameStrength={flameStrength} blinking={blinking} />
+          {asleep && <SleepZs size={height} className="right-[6%] top-0" />}
         </motion.div>
       </motion.div>
     </div>

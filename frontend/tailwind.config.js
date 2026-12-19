@@ -137,12 +137,35 @@ module.exports = {
   			'mascot-float': {
   				'0%, 100%': { transform: 'translateY(0)' },
   				'50%': { transform: 'translateY(-6px)' }
+  			},
+  			'mascot-breathe': {
+  				'0%, 100%': { transform: 'translateY(2px) scale(1)' },
+  				'50%': { transform: 'translateY(2px) scale(1.025)' }
+  			},
+  			'mascot-zzz': {
+  				'0%': { opacity: '0', transform: 'translate(0, 0) scale(0.6)' },
+  				'20%': { opacity: '0.9' },
+  				'100%': { opacity: '0', transform: 'translate(0.8em, -1.8em) scale(1.15)' }
+  			},
+  			'mascot-hop': {
+  				'0%': { transform: 'translateY(110%)' },
+  				'55%': { transform: 'translateY(-12%)' },
+  				'75%': { transform: 'translateY(4%)' },
+  				'100%': { transform: 'translateY(0)' }
+  			},
+  			'mascot-thumb': {
+  				'0%, 100%': { transform: 'rotate(-10deg) scale(1)' },
+  				'50%': { transform: 'rotate(12deg) scale(1.12)' }
   			}
   		},
   		animation: {
   			'accordion-down': 'accordion-down 0.2s ease-out',
   			'accordion-up': 'accordion-up 0.2s ease-out',
-  			'mascot-float': 'mascot-float 3.2s ease-in-out infinite'
+  			'mascot-float': 'mascot-float 3.2s ease-in-out infinite',
+  			'mascot-breathe': 'mascot-breathe 4.8s ease-in-out infinite',
+  			'mascot-zzz': 'mascot-zzz 3.3s ease-out infinite',
+  			'mascot-hop': 'mascot-hop 0.7s cubic-bezier(0.3, 1.4, 0.5, 1) both',
+  			'mascot-thumb': 'mascot-thumb 0.9s ease-in-out 0.5s 3'
   		}
   	}
   },

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { BRAND } from '@/lib/brand';
+import { useIdle } from '@/lib/mascot-mood';
 import { cn } from '@/lib/utils';
 
 /**
@@ -49,19 +50,51 @@ interface MascotProps {
   animate?: boolean;
   /** Blinks every few seconds (skipped when the user prefers reduced motion). */
   blink?: boolean;
+  /** Dozes off when the app is left alone for a while. Defaults to `animate`. */
+  sleepWhenIdle?: boolean;
   /** Set when the mascot is purely decorative next to text that says the same thing. */
   decorative?: boolean;
 }
 
-export function Mascot({ size = 96, className, animate = false, blink = true, decorative = true }: MascotProps) {
-  const closed = useBlink(blink);
+/** Little "z"s drifting up from a sleeping mascot. */
+export function SleepZs({ size, className }: { size: number; className?: string }) {
+  const fontSize = Math.max(10, Math.round(size * 0.16));
+  return (
+    <span aria-hidden className={cn('pointer-events-none absolute', className)} style={{ fontSize }}>
+      {[0, 1, 2].map((index) => (
+        <span
+          key={index}
+          className="absolute left-0 top-0 font-display font-bold text-brand-teal-ink opacity-0 motion-safe:animate-mascot-zzz motion-reduce:opacity-70"
+          style={{ animationDelay: `${index * 1.1}s`, fontSize: `${1 - index * 0.18}em`, left: `${index * 0.35}em` }}
+        >
+          z
+        </span>
+      ))}
+    </span>
+  );
+}
+
+export function Mascot({
+  size = 96,
+  className,
+  animate = false,
+  blink = true,
+  sleepWhenIdle,
+  decorative = true,
+}: MascotProps) {
+  const asleep = useIdle(sleepWhenIdle ?? animate);
+  const closed = useBlink(blink && !asleep);
 
   return (
     <span
       role={decorative ? undefined : 'img'}
       aria-label={decorative ? undefined : BRAND.mascotAlt}
       aria-hidden={decorative ? true : undefined}
-      className={cn('relative block select-none', animate && 'motion-safe:animate-mascot-float', className)}
+      className={cn(
+        'relative block select-none',
+        animate && (asleep ? 'motion-safe:animate-mascot-breathe' : 'motion-safe:animate-mascot-float'),
+        className,
+      )}
       style={{ width: size, height: size }}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -81,8 +114,9 @@ export function Mascot({ size = 96, className, animate = false, blink = true, de
         width={size}
         height={size}
         draggable={false}
-        className={cn('absolute inset-0 block h-full w-full object-contain', closed ? 'opacity-100' : 'opacity-0')}
+        className={cn('absolute inset-0 block h-full w-full object-contain', closed || asleep ? 'opacity-100' : 'opacity-0')}
       />
+      {asleep && <SleepZs size={size} className="right-[8%] top-[2%]" />}
     </span>
   );
 }

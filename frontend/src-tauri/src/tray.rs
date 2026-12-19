@@ -1,6 +1,7 @@
 use crate::audio::recording_commands::StopOutcome;
 use tauri::{
     Emitter,
+    image::Image,
     menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem},
     tray::TrayIconBuilder,
     AppHandle, Manager, Runtime,
@@ -15,6 +16,83 @@ pub enum RecordingState {
     Paused,
     Resuming,
     Stopping,
+}
+
+/// Status dot colour for the tray icon: red while recording, amber while
+/// paused, none when idle.
+fn status_dot_color(state: &RecordingState) -> Option<[u8; 3]> {
+    match state {
+        RecordingState::Starting | RecordingState::Recording | RecordingState::Resuming | RecordingState::Stopping => {
+            Some([0xE5, 0x3E, 0x3E])
+        }
+        RecordingState::Pausing | RecordingState::Paused => Some([0xF5, 0xA6, 0x23]),
+        RecordingState::Stopped => None,
+    }
+}
+
+/// Paint a round status dot, with a white ring, in the bottom-right corner
+/// of an RGBA image.
+pub(crate) fn paint_status_dot(rgba: &mut [u8], width: u32, height: u32, color: [u8; 3]) {
+    let size = width.min(height) as f32;
+    let radius = size * 0.24;
+    let ring = (size * 0.06).max(1.0);
+    let cx = width as f32 - radius - ring - size * 0.02;
+    let cy = height as f32 - radius - ring - size * 0.02;
+    for y in 0..height {
+        for x in 0..width {
+            let dx = x as f32 + 0.5 - cx;
+            let dy = y as f32 + 0.5 - cy;
+            let distance = (dx * dx + dy * dy).sqrt();
+            // Soft edges: blend over about one pixel.
+            let (paint, coverage) = if distance <= radius - 0.5 {
+                (color, 1.0)
+            } else if distance <= radius + 0.5 {
+                // Edge of the dot: mix its colour into the white ring.
+                let t = radius + 0.5 - distance;
+                let mix = |c: u8| (c as f32 * t + 255.0 * (1.0 - t)).round() as u8;
+                ([mix(color[0]), mix(color[1]), mix(color[2])], 1.0)
+            } else if distance <= radius + ring + 0.5 {
+                ([255, 255, 255], (radius + ring + 0.5 - distance).clamp(0.0, 1.0))
+            } else {
+                continue;
+            };
+            let i = ((y * width + x) * 4) as usize;
+            for channel in 0..3 {
+                let old = rgba[i + channel] as f32;
+                rgba[i + channel] = (paint[channel] as f32 * coverage + old * (1.0 - coverage)).round() as u8;
+            }
+            rgba[i + 3] = rgba[i + 3].max((coverage * 255.0).round() as u8);
+        }
+    }
+}
+
+/// The app icon, with a status dot while recording or paused.
+fn tray_icon_for<R: Runtime>(app: &AppHandle<R>, state: &RecordingState) -> Option<Image<'static>> {
+    let base = app.default_window_icon()?;
+    let mut rgba = base.rgba().to_vec();
+    if let Some(color) = status_dot_color(state) {
+        paint_status_dot(&mut rgba, base.width(), base.height(), color);
+    }
+    Some(Image::new_owned(rgba, base.width(), base.height()))
+}
+
+/// Show the recording state on the tray icon and its tooltip.
+fn apply_tray_icon<R: Runtime>(app: &AppHandle<R>, state: &RecordingState) {
+    let Some(tray) = app.tray_by_id("main-tray") else { return };
+    if let Some(icon) = tray_icon_for(app, state) {
+        if let Err(e) = tray.set_icon(Some(icon)) {
+            log::warn!("Tray: could not update icon: {}", e);
+        }
+    }
+    let tooltip = match state {
+        RecordingState::Recording | RecordingState::Starting | RecordingState::Resuming => {
+            format!("{} — recording", crate::branding::PRODUCT_NAME)
+        }
+        RecordingState::Paused | RecordingState::Pausing => format!("{} — paused", crate::branding::PRODUCT_NAME),
+        RecordingState::Stopping => format!("{} — saving", crate::branding::PRODUCT_NAME),
+        RecordingState::Stopped => crate::branding::PRODUCT_NAME.to_string(),
+    };
+    let _ = tray.set_tooltip(Some(tooltip));
 }
 
 pub fn create_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
@@ -238,6 +316,7 @@ pub fn update_tray_menu<R: Runtime>(app: &AppHandle<R>) {
 
 pub fn set_tray_state<R: Runtime>(app: &AppHandle<R>, state: RecordingState) {
     log::info!("Tray: Setting intermediate state: {:?}", state);
+    apply_tray_icon(app, &state);
     // During recording state transitions, we assume recording is allowed (we're already recording)
     if let Ok(menu) = build_menu(app, state, true) {
         if let Some(tray) = app.tray_by_id("main-tray") {
@@ -317,6 +396,7 @@ pub async fn update_tray_menu_async<R: Runtime>(app: &AppHandle<R>) {
     // Only block recording during incomplete onboarding when no transcription model is ready
     let can_record = check_can_record(app).await;
     log::info!("Tray: can_record: {}", can_record);
+    apply_tray_icon(app, &recording_state);
 
     if let Ok(menu) = build_menu(app, recording_state, can_record) {
         if let Some(tray) = app.tray_by_id("main-tray") {
@@ -427,5 +507,39 @@ pub(crate) fn focus_main_window<R: Runtime>(app: &AppHandle<R>) {
         }
     } else {
         log::warn!("Could not find main window");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pixel(rgba: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
+        let i = ((y * width + x) * 4) as usize;
+        [rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]]
+    }
+
+    #[test]
+    fn status_dot_sits_bottom_right_and_leaves_the_rest() {
+        let (w, h) = (64u32, 64u32);
+        let mut rgba = vec![0u8; (w * h * 4) as usize];
+        for p in rgba.chunks_mut(4) {
+            p.copy_from_slice(&[10, 20, 30, 255]);
+        }
+        paint_status_dot(&mut rgba, w, h, [0xE5, 0x3E, 0x3E]);
+        // Top-left is untouched.
+        assert_eq!(pixel(&rgba, w, 2, 2), [10, 20, 30, 255]);
+        // Centre of the dot is red.
+        let r = 64.0 * 0.24;
+        let ring = 64.0 * 0.06;
+        let c = (64.0 - r - ring - 64.0 * 0.02) as u32;
+        assert_eq!(pixel(&rgba, w, c, c), [0xE5, 0x3E, 0x3E, 255]);
+    }
+
+    #[test]
+    fn dot_colours_follow_the_recording_state() {
+        assert_eq!(status_dot_color(&RecordingState::Stopped), None);
+        assert_eq!(status_dot_color(&RecordingState::Recording), Some([0xE5, 0x3E, 0x3E]));
+        assert_eq!(status_dot_color(&RecordingState::Paused), Some([0xF5, 0xA6, 0x23]));
     }
 }

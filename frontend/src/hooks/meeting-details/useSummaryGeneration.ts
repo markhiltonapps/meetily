@@ -18,6 +18,7 @@ import {
   readCachedDetectedSummaryLanguage,
 } from '@/lib/summary-language-preferences';
 import { parseSummaryContent, readSummaryMetadata } from '@/lib/summary-content';
+import { celebrate } from '@/lib/mascot-mood';
 
 async function resolveSummaryLanguage(
   meetingId: string,
@@ -257,11 +258,11 @@ export function useSummaryGeneration({
           description: 'English normalization failed, so the original sanitized summary was kept.',
         });
       } else {
-        toast.success('Summary generated successfully!', {
+        celebrate({
+          title: 'Your summary is ready!',
           description: metadata.reasoningStripped
-            ? 'Your meeting summary is ready. Model reasoning was filtered out of the notes.'
-            : 'Your meeting summary is ready',
-          duration: 4000,
+            ? 'Model reasoning was filtered out of the notes.'
+            : 'Take a look, or ask it a question.',
         });
       }
       if (meetingName && onMeetingUpdated) {
