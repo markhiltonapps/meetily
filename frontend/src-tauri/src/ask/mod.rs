@@ -119,6 +119,11 @@ async fn run_model<R: Runtime>(
     Ok(clean_llm_markdown_detailed(&completion.content).markdown)
 }
 
+/// The provider the person chose for summaries, used to size prompts.
+pub(crate) async fn configured_provider(pool: &SqlitePool) -> Result<LLMProvider, String> {
+    Ok(resolve_model(pool).await?.provider)
+}
+
 /// Run a short prompt on whichever summary model the user configured.
 /// Used for small jobs such as suggesting a meeting title.
 pub(crate) async fn complete_with_configured_model<R: Runtime>(

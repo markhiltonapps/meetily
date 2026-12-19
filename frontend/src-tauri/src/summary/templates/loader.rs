@@ -177,7 +177,7 @@ pub fn list_template_ids() -> Vec<String> {
                 Ok(entries) => {
                     for entry in entries.flatten() {
                         if let Some(filename) = entry.file_name().to_str() {
-                            if filename.ends_with(".json") {
+                            if filename.ends_with(".json") && !filename.starts_with('.') {
                                 let id = filename.trim_end_matches(".json").to_string();
                                 if !ids.contains(&id) {
                                     ids.push(id);
@@ -195,6 +195,98 @@ pub fn list_template_ids() -> Vec<String> {
 
     ids.sort();
     ids
+}
+
+/// Template IDs that ship with the app (embedded or bundled). People can
+/// copy these but not overwrite or delete them.
+pub fn is_reserved_id(template_id: &str) -> bool {
+    if defaults::get_builtin_template(template_id).is_some() {
+        return true;
+    }
+    BUNDLED_TEMPLATES_DIR
+        .read()
+        .ok()
+        .and_then(|dir| dir.clone())
+        .map(|dir| dir.join(format!("{}.json", template_id)).is_file())
+        .unwrap_or(false)
+}
+
+/// True when the template comes from the person's own templates folder.
+pub fn is_custom_id(template_id: &str) -> bool {
+    is_safe_id(template_id)
+        && get_custom_templates_dir()
+            .map(|dir| dir.join(format!("{}.json", template_id)).is_file())
+            .unwrap_or(false)
+}
+
+/// IDs are file names, so only lowercase letters, digits, `_` and `-`.
+pub fn is_safe_id(template_id: &str) -> bool {
+    !template_id.is_empty()
+        && template_id.len() <= 64
+        && template_id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+}
+
+/// Turn a template name into a file-safe ID: "Client Kickoff!" -> "client_kickoff".
+pub fn slugify(name: &str) -> String {
+    let mut slug = String::new();
+    for c in name.trim().chars() {
+        if c.is_ascii_alphanumeric() {
+            slug.push(c.to_ascii_lowercase());
+        } else if !slug.ends_with('_') && !slug.is_empty() {
+            slug.push('_');
+        }
+        if slug.len() >= 48 {
+            break;
+        }
+    }
+    let slug = slug.trim_end_matches('_').to_string();
+    if slug.is_empty() { "custom_format".to_string() } else { slug }
+}
+
+/// A new ID for a template called `name` that clashes with no existing template.
+pub fn new_custom_id(name: &str) -> String {
+    let base = slugify(name);
+    let taken = list_template_ids();
+    if !taken.contains(&base) {
+        return base;
+    }
+    (2..)
+        .map(|n| format!("{}_{}", base, n))
+        .find(|id| !taken.contains(id))
+        .expect("an unused ID exists")
+}
+
+/// Write a template to the person's templates folder.
+pub fn save_custom_template(template_id: &str, template: &Template) -> Result<(), String> {
+    if !is_safe_id(template_id) || is_reserved_id(template_id) {
+        return Err("That format can't be changed. Make a copy of it instead.".to_string());
+    }
+    template.validate()?;
+    let dir = get_custom_templates_dir()
+        .ok_or_else(|| "Couldn't find the folder for your summary formats.".to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Couldn't create the summary formats folder: {}", e))?;
+    let json = serde_json::to_string_pretty(template).map_err(|e| e.to_string())?;
+    let path = dir.join(format!("{}.json", template_id));
+    let tmp = dir.join(format!(".{}.json.tmp", template_id));
+    std::fs::write(&tmp, json).map_err(|e| format!("Couldn't save the format: {}", e))?;
+    std::fs::rename(&tmp, &path).map_err(|e| format!("Couldn't save the format: {}", e))?;
+    info!("Saved custom template '{}'", template_id);
+    Ok(())
+}
+
+/// Remove a template from the person's templates folder.
+pub fn delete_custom_template(template_id: &str) -> Result<(), String> {
+    if !is_custom_id(template_id) {
+        return Err("Only formats you made can be deleted.".to_string());
+    }
+    let dir = get_custom_templates_dir()
+        .ok_or_else(|| "Couldn't find the folder for your summary formats.".to_string())?;
+    std::fs::remove_file(dir.join(format!("{}.json", template_id)))
+        .map_err(|e| format!("Couldn't delete the format: {}", e))?;
+    info!("Deleted custom template '{}'", template_id);
+    Ok(())
 }
 
 /// List all available templates with their metadata
@@ -242,6 +334,18 @@ mod tests {
         let ids = list_template_ids();
         assert!(ids.contains(&"daily_standup".to_string()));
         assert!(ids.contains(&"standard_meeting".to_string()));
+    }
+
+    #[test]
+    fn slugs_and_ids_are_file_safe() {
+        assert_eq!(slugify("Client Kickoff!"), "client_kickoff");
+        assert_eq!(slugify("  1:1 — Weekly  "), "1_1_weekly");
+        assert_eq!(slugify("???"), "custom_format");
+        assert!(is_safe_id("client_kickoff-2"));
+        assert!(!is_safe_id("../evil"));
+        assert!(!is_safe_id("Has Caps"));
+        assert!(is_reserved_id("standard_meeting"));
+        assert_ne!(new_custom_id("Standard Meeting"), "standard_meeting");
     }
 
     #[test]

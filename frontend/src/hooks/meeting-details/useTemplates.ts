@@ -29,6 +29,19 @@ export function useTemplates() {
     fetchTemplates();
   }, []);
 
+  // Start with the default template the person chose in Settings.
+  useEffect(() => {
+    let cancelled = false;
+    invokeTauri<string>('api_get_default_template')
+      .then((id) => {
+        if (!cancelled && id) setSelectedTemplate(id);
+      })
+      .catch((error) => console.warn('Failed to load the default template:', error));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Handle template selection
   const handleTemplateSelection = useCallback((templateId: string, templateName: string) => {
     setSelectedTemplate(templateId);
