@@ -7,9 +7,10 @@ import { ModelConfig } from '@/components/ModelSettingsModal';
 import { SummaryGeneratorButtonGroup } from './SummaryGeneratorButtonGroup';
 import { SummaryUpdaterButtonGroup } from './SummaryUpdaterButtonGroup';
 import Analytics from '@/lib/analytics';
-import { useEffect, useRef, useState, RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, RefObject } from 'react';
 import { toast } from 'sonner';
-import { Languages, ChevronDown, MessageSquareText } from 'lucide-react';
+import { Languages, ChevronDown, Mail, MessageSquareText } from 'lucide-react';
+import { FollowUpEmailDialog } from './FollowUpEmailDialog';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
@@ -89,6 +90,7 @@ export function SummaryPanel({
   const [summaryLang, setSummaryLang] = useState<string | null>(null);
   const [summaryLangStorage, setSummaryLangStorage] = useState<SummaryLanguageStorage>('metadata');
   const [langPickerOpen, setLangPickerOpen] = useState(false);
+  const [emailOpen, setEmailOpen] = useState(false);
   const languageLoadVersionRef = useRef(0);
   const activeMeetingIdRef = useRef(meeting.id);
   const languageSaveVersionRef = useRef(0);
@@ -104,6 +106,13 @@ export function SummaryPanel({
   } | null>(null);
   activeMeetingIdRef.current = meeting.id;
   const { addRecent } = useRecentLanguages();
+
+  // The summary as shown, including edits not saved yet.
+  const getSummaryMarkdown = useCallback(async () => {
+    const fromEditor = summaryRef.current?.getMarkdown ? await summaryRef.current.getMarkdown() : '';
+    if (fromEditor.trim()) return fromEditor;
+    return aiSummary && typeof aiSummary.markdown === 'string' ? aiSummary.markdown : '';
+  }, [summaryRef, aiSummary]);
 
   const effectiveLangLabel = summaryLang ? labelForCode(summaryLang) : 'Auto';
   const isLocalFallbackLanguage = summaryLangStorage === 'local_fallback';
@@ -287,6 +296,23 @@ export function SummaryPanel({
 
           {hasSummary && !isSummaryLoading && (
             <div className="flex-shrink-0">
+              <Button
+                variant="outline"
+                size="sm"
+                title="Write a follow-up email from this summary"
+                onClick={() => {
+                  Analytics.trackButtonClick('follow_up_email', 'meeting_details');
+                  setEmailOpen(true);
+                }}
+              >
+                <Mail />
+                <span className="hidden @[40rem]:inline">Email</span>
+              </Button>
+            </div>
+          )}
+
+          {hasSummary && !isSummaryLoading && (
+            <div className="flex-shrink-0">
               <SummaryUpdaterButtonGroup
                 isSaving={isSaving}
                 isDirty={isSummaryDirty}
@@ -297,6 +323,18 @@ export function SummaryPanel({
           )}
         </div>
       </div>
+
+      <FollowUpEmailDialog
+        open={emailOpen}
+        onOpenChange={setEmailOpen}
+        meetingTitle={meetingTitle || meeting.title}
+        meetingDate={
+          Number.isNaN(new Date(meeting.created_at).getTime())
+            ? undefined
+            : new Date(meeting.created_at).toLocaleDateString(undefined, { dateStyle: 'long' })
+        }
+        getSummaryMarkdown={getSummaryMarkdown}
+      />
 
       {isSummaryLoading ? (
         <div className="flex items-center justify-center flex-1">

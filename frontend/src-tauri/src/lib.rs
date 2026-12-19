@@ -46,6 +46,7 @@ pub mod config;
 pub mod console_utils;
 pub mod database;
 pub mod doodle;
+pub mod follow_up;
 pub mod notifications;
 pub mod ollama;
 pub mod onboarding;
@@ -884,6 +885,8 @@ pub fn run() {
             call_detection::unignore_call_app,
             shortcuts::get_shortcut_settings,
             shortcuts::set_shortcut_settings,
+            follow_up::draft_follow_up_email,
+            follow_up::open_email_draft,
             call_detection::prompt_window::get_pending_call,
             call_detection::prompt_window::call_prompt_respond,
             api::api_get_profile,
