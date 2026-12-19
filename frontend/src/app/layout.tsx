@@ -10,6 +10,7 @@ import { Toaster, toast } from 'sonner'
 import "sonner/dist/styles.css"
 import { useState, useEffect, useCallback } from 'react'
 import { listen, UnlistenFn } from '@tauri-apps/api/event'
+import { usePathname } from 'next/navigation'
 import { invoke } from '@tauri-apps/api/core'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { RecordingStateProvider } from '@/contexts/RecordingStateContext'
@@ -72,7 +73,27 @@ function ConditionalImportDialog({
 
 // export { metadata } from './metadata'
 
+// The call prompt is a small window of its own: it gets a bare page, not the
+// app's sidebar, providers and background work (those run in the main window).
+const BARE_ROUTES = ['/call-prompt']
+
 export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode
+}) {
+  const pathname = usePathname()
+  if (BARE_ROUTES.includes(pathname)) {
+    return (
+      <html lang="en">
+        <body className={`${outfit.variable} ${spaceMono.variable} font-sans antialiased`}>{children}</body>
+      </html>
+    )
+  }
+  return <MainLayout>{children}</MainLayout>
+}
+
+function MainLayout({
   children,
 }: {
   children: React.ReactNode

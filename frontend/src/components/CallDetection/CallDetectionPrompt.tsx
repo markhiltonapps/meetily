@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { usePathname, useRouter } from 'next/navigation';
 import { Mic } from 'lucide-react';
@@ -22,6 +22,11 @@ import { CallDetectedPayload, ignoreCallApp } from './api';
 /**
  * Asks whether to record when another app (Teams, Zoom, a browser on
  * Google Meet...) starts using the microphone. Never records on its own.
+ *
+ * Normally the question is a corner card in its own window (app/call-prompt),
+ * so it shows while this window is hidden; this component then only starts
+ * the recording when the card's Record button is clicked. The dialog below is
+ * the fallback for when that window can't be opened.
  */
 export function CallDetectionPrompt() {
   const router = useRouter();
@@ -47,7 +52,7 @@ export function CallDetectionPrompt() {
     if (isRecording) setCall(null);
   }, [isRecording]);
 
-  const startRecording = () => {
+  const startRecording = useCallback(() => {
     setCall(null);
     if (pathname === '/') {
       window.dispatchEvent(new CustomEvent('start-recording-from-sidebar'));
@@ -55,7 +60,20 @@ export function CallDetectionPrompt() {
       sessionStorage.setItem('autoStartRecording', 'true');
       router.push('/');
     }
-  };
+  }, [pathname, router]);
+
+  // Record was clicked on the corner card.
+  useEffect(() => {
+    const unlisten = listen('call-prompt-record', () => {
+      if (!isRecording) startRecording();
+    }).catch((error) => {
+      console.error('Could not listen for the call prompt', error);
+      return () => {};
+    });
+    return () => {
+      unlisten.then((fn) => fn());
+    };
+  }, [isRecording, startRecording]);
 
   const neverAskForApp = async () => {
     if (!call) return;

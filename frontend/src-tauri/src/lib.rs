@@ -873,6 +873,8 @@ pub fn run() {
             call_detection::set_call_detection_enabled,
             call_detection::ignore_call_app,
             call_detection::unignore_call_app,
+            call_detection::prompt_window::get_pending_call,
+            call_detection::prompt_window::call_prompt_respond,
             api::api_get_profile,
             api::api_save_profile,
             api::api_update_profile,

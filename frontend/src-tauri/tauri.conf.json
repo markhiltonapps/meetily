@@ -76,6 +76,18 @@
                         }
                     ]
                 }
+                ,
+                {
+                    "identifier": "call-prompt",
+                    "description": "The corner card that asks whether to record a call",
+                    "windows": [
+                        "call-prompt"
+                    ],
+                    "permissions": [
+                        "core:event:default",
+                        "core:window:default"
+                    ]
+                }
             ]
         }
     },

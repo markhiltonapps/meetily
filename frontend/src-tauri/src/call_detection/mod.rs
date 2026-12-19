@@ -5,6 +5,7 @@
 //! people without telling them is illegal in many places.
 
 pub mod platform;
+pub mod prompt_window;
 
 use log::{info, warn};
 use serde::{Deserialize, Serialize};
@@ -166,6 +167,10 @@ pub fn start<R: Runtime>(app: AppHandle<R>) {
 
             let settings = load_settings(&app);
             let recording = crate::audio::recording_commands::is_recording().await;
+            // Recording started some other way: the question no longer applies.
+            if recording && prompt_window::is_open() {
+                prompt_window::close(&app);
+            }
             let current = if settings.enabled {
                 match tokio::task::spawn_blocking(platform::apps_using_microphone).await {
                     Ok(apps) => apps,
@@ -201,13 +206,13 @@ pub fn start<R: Runtime>(app: AppHandle<R>) {
                             continue;
                         }
                         info!("Call detected: {} is using the microphone", mic_app.name);
-                        crate::tray::focus_main_window(&app);
-                        let _ = app.emit(
-                            "call-detected",
+                        prompt_window::show(
+                            &app,
                             CallDetectedPayload { app_id: mic_app.id, app_name: mic_app.name },
                         );
                     }
                     DetectorEvent::Ended(app_id) => {
+                        prompt_window::close_if_for(&app, &app_id);
                         let _ = app.emit("call-ended", CallEndedPayload { app_id });
                     }
                 }
