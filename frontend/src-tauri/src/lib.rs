@@ -47,6 +47,7 @@ pub mod console_utils;
 pub mod database;
 pub mod doodle;
 pub mod follow_up;
+pub mod action_items;
 pub mod notifications;
 pub mod ollama;
 pub mod onboarding;
@@ -887,6 +888,8 @@ pub fn run() {
             shortcuts::set_shortcut_settings,
             follow_up::draft_follow_up_email,
             follow_up::open_email_draft,
+            action_items::list_action_items,
+            action_items::set_action_item_done,
             call_detection::prompt_window::get_pending_call,
             call_detection::prompt_window::call_prompt_respond,
             api::api_get_profile,
