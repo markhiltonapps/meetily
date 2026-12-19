@@ -9,8 +9,9 @@ import { SummaryUpdaterButtonGroup } from './SummaryUpdaterButtonGroup';
 import Analytics from '@/lib/analytics';
 import { useCallback, useEffect, useRef, useState, RefObject } from 'react';
 import { toast } from 'sonner';
-import { Languages, ChevronDown, Mail, MessageSquareText } from 'lucide-react';
+import { Languages, ChevronDown, Mail, MessageSquareText, Download } from 'lucide-react';
 import { FollowUpEmailDialog } from './FollowUpEmailDialog';
+import { ExportDialog } from './ExportDialog';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
@@ -91,6 +92,7 @@ export function SummaryPanel({
   const [summaryLangStorage, setSummaryLangStorage] = useState<SummaryLanguageStorage>('metadata');
   const [langPickerOpen, setLangPickerOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const languageLoadVersionRef = useRef(0);
   const activeMeetingIdRef = useRef(meeting.id);
   const languageSaveVersionRef = useRef(0);
@@ -313,6 +315,23 @@ export function SummaryPanel({
 
           {hasSummary && !isSummaryLoading && (
             <div className="flex-shrink-0">
+              <Button
+                variant="outline"
+                size="sm"
+                title="Save as a branded PDF or Word file"
+                onClick={() => {
+                  Analytics.trackButtonClick('export_meeting', 'meeting_details');
+                  setExportOpen(true);
+                }}
+              >
+                <Download />
+                <span className="hidden @[40rem]:inline">Export</span>
+              </Button>
+            </div>
+          )}
+
+          {hasSummary && !isSummaryLoading && (
+            <div className="flex-shrink-0">
               <SummaryUpdaterButtonGroup
                 isSaving={isSaving}
                 isDirty={isSummaryDirty}
@@ -333,6 +352,14 @@ export function SummaryPanel({
             ? undefined
             : new Date(meeting.created_at).toLocaleDateString(undefined, { dateStyle: 'long' })
         }
+        getSummaryMarkdown={getSummaryMarkdown}
+      />
+
+      <ExportDialog
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        meeting={meeting}
+        meetingTitle={meetingTitle}
         getSummaryMarkdown={getSummaryMarkdown}
       />
 

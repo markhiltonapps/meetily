@@ -51,6 +51,7 @@ pub mod action_items;
 pub mod recap;
 pub mod storage;
 pub mod bookmarks;
+pub mod exports;
 pub mod notifications;
 pub mod ollama;
 pub mod onboarding;
@@ -902,6 +903,9 @@ pub fn run() {
             bookmarks::get_current_bookmarks,
             bookmarks::get_meeting_bookmarks,
             bookmarks::delete_meeting_bookmark,
+            exports::save_export_file,
+            exports::open_export_file,
+            exports::show_in_folder,
             call_detection::prompt_window::get_pending_call,
             call_detection::prompt_window::call_prompt_respond,
             api::api_get_profile,
