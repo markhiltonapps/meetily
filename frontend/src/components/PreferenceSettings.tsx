@@ -6,6 +6,7 @@ import { FolderOpen } from "lucide-react"
 import { invoke } from "@tauri-apps/api/core"
 import Analytics from "@/lib/analytics"
 import AnalyticsConsentSwitch from "./AnalyticsConsentSwitch"
+import { StorageSettings } from "./Storage/StorageSettings"
 import { useConfig, NotificationSettings } from "@/contexts/ConfigContext"
 
 export function PreferenceSettings() {
@@ -211,6 +212,9 @@ export function PreferenceSettings() {
               Open Folder
             </button>
           </div>
+
+          {/* Disk use and removing old audio */}
+          <StorageSettings />
         </div>
 
         <div className="mt-4 p-3 bg-blue-50 rounded-md">

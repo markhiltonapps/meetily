@@ -166,7 +166,10 @@ fn find_audio_file(folder: &Path) -> Result<PathBuf> {
         }
     }
 
-    Err(anyhow!("No audio file found in: {}", folder.display()))
+    Err(anyhow!(
+        "This meeting has no audio file (it may have been removed to save space), so it can't be transcribed again. Folder: {}",
+        folder.display()
+    ))
 }
 
 /// Internal function to run retranscription

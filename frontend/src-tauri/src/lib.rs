@@ -49,6 +49,7 @@ pub mod doodle;
 pub mod follow_up;
 pub mod action_items;
 pub mod recap;
+pub mod storage;
 pub mod notifications;
 pub mod ollama;
 pub mod onboarding;
@@ -648,6 +649,7 @@ pub fn run() {
 
             // System-wide shortcut to start/stop recording from any app
             shortcuts::init(_app.handle());
+            storage::start_auto_cleanup(_app.handle());
 
             // Initialize notification system with proper defaults
             log::info!("Initializing notification system...");
@@ -892,6 +894,9 @@ pub fn run() {
             action_items::list_action_items,
             action_items::set_action_item_done,
             recap::summarize_period,
+            storage::get_storage_overview,
+            storage::set_storage_cleanup,
+            storage::delete_old_audio,
             call_detection::prompt_window::get_pending_call,
             call_detection::prompt_window::call_prompt_respond,
             api::api_get_profile,
