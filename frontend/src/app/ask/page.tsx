@@ -186,7 +186,7 @@ function AskContent() {
               </div>
             ) : (
               <div key={index} className="flex gap-3">
-                <Mascot size={32} className="mt-1 h-8 w-8 flex-shrink-0 self-start object-contain" />
+                <Mascot size={32} blink={false} className="mt-1 h-8 w-8 flex-shrink-0 self-start object-contain" />
                 <div className="min-w-0 flex-1">
                   <div
                     className={`rounded-2xl rounded-tl-sm border-2 px-4 py-3 text-sm ${

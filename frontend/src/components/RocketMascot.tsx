@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
+import { useBlink } from './Mascot';
 
 /**
  * The mascot flies in on its rocket packs, hovers, then waves.
@@ -18,6 +19,8 @@ let hasFlownIn = false;
 
 interface Pose {
   src: string;
+  /** The same pose with the eyes closed, for blinking. */
+  blinkSrc: string;
   width: number;
   height: number;
   nozzles: [number, number][];
@@ -25,6 +28,7 @@ interface Pose {
 
 const FLYING: Pose = {
   src: '/mascot-rocket-fly.png',
+  blinkSrc: '/mascot-rocket-fly-blink.png',
   width: 378,
   height: 440,
   nozzles: [
@@ -35,6 +39,7 @@ const FLYING: Pose = {
 
 const WAVING: Pose = {
   src: '/mascot-rocket-wave.png',
+  blinkSrc: '/mascot-rocket-wave-blink.png',
   width: 334,
   height: 423,
   nozzles: [
@@ -60,6 +65,7 @@ interface RocketMascotProps {
 export function RocketMascot({ height = 150, className }: RocketMascotProps) {
   const reduceMotion = useReducedMotion();
   const [phase, setPhase] = useState<Phase>(() => (hasFlownIn ? 'waving' : 'arriving'));
+  const blinking = useBlink(phase !== 'arriving');
 
   useEffect(() => {
     hasFlownIn = true;
@@ -82,7 +88,7 @@ export function RocketMascot({ height = 150, className }: RocketMascotProps) {
         className={className}
         style={{ width: stageWidth, height: stageHeight, position: 'relative' }}
       >
-        <PoseLayer pose={WAVING} scale={scale} visible flames={false} />
+        <PoseLayer pose={WAVING} scale={scale} visible flames={false} blinking={false} />
       </div>
     );
   }
@@ -118,8 +124,8 @@ export function RocketMascot({ height = 150, className }: RocketMascotProps) {
           animate={arriving ? { y: 0 } : { y: [0, -8, 0] }}
           transition={arriving ? { duration: 0 } : { duration: 2.6, ease: 'easeInOut', repeat: Infinity }}
         >
-          <PoseLayer pose={FLYING} scale={scale} visible={phase !== 'waving'} flames flameStrength={flameStrength} />
-          <PoseLayer pose={WAVING} scale={scale} visible={phase === 'waving'} flames flameStrength={flameStrength} />
+          <PoseLayer pose={FLYING} scale={scale} visible={phase !== 'waving'} flames flameStrength={flameStrength} blinking={blinking} />
+          <PoseLayer pose={WAVING} scale={scale} visible={phase === 'waving'} flames flameStrength={flameStrength} blinking={blinking} />
         </motion.div>
       </motion.div>
     </div>
@@ -132,12 +138,14 @@ function PoseLayer({
   visible,
   flames,
   flameStrength = 1,
+  blinking,
 }: {
   pose: Pose;
   scale: number;
   visible: boolean;
   flames: boolean;
   flameStrength?: number;
+  blinking: boolean;
 }) {
   // Both poses share the flying pose's frame: centred, feet on the same line.
   const left = ((FLYING.width - pose.width) / 2) * scale;
@@ -163,6 +171,16 @@ function PoseLayer({
         height={pose.height * scale}
         draggable={false}
         className="relative select-none"
+      />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={pose.blinkSrc}
+        alt=""
+        width={pose.width * scale}
+        height={pose.height * scale}
+        draggable={false}
+        className="absolute left-0 top-0 select-none"
+        style={{ opacity: blinking ? 1 : 0 }}
       />
     </motion.div>
   );

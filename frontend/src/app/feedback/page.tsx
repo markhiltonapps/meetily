@@ -67,7 +67,7 @@ export default function FeedbackPage() {
           Back
         </button>
         <div className="mt-6 mb-8 flex items-center gap-4">
-          <Mascot size={80} />
+          <Mascot size={80} animate />
           <div>
             <p className="font-display text-xs uppercase tracking-[0.25em] text-brand-teal-ink">★ Support ★</p>
             <h1 className="mt-2 font-display text-2xl font-bold uppercase tracking-[0.02em] text-gray-900">Send feedback</h1>

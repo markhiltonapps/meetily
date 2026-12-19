@@ -31,7 +31,7 @@ export function EmptyStateSummary({
       transition={{ duration: 0.3, ease: 'easeOut' }}
       className="flex flex-col items-center justify-center h-full p-8 text-center"
     >
-      <Mascot size={96} className="mb-4" />
+      <Mascot size={96} animate className="mb-4" />
       <h3 className="text-lg font-semibold text-gray-900 mb-2">
         No Summary Generated Yet
       </h3>

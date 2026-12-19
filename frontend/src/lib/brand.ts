@@ -19,5 +19,7 @@ export const BRAND = {
   privacyPolicyUrl: 'https://github.com/markhiltonapps/meetily/blob/main/PRIVACY_POLICY.md',
   /** Mascot image (transparent PNG, square). Replace public/mascot.png to change it. */
   mascotSrc: '/mascot.png',
+  /** The same image with the eyes closed, shown for a moment when the mascot blinks. */
+  mascotBlinkSrc: '/mascot-blink.png',
   mascotAlt: 'Neato_Rewind mascot',
 } as const;

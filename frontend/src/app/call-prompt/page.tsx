@@ -5,6 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { Mic, X } from 'lucide-react';
 import { BRAND } from '@/lib/brand';
+import { useBlink } from '@/components/Mascot';
 
 interface PendingCall {
   appId: string;
@@ -21,6 +22,7 @@ type Answer = 'record' | 'dismiss' | 'ignore';
 export default function CallPromptPage() {
   const [call, setCall] = useState<PendingCall | null>(null);
   const [busy, setBusy] = useState(false);
+  const blinking = useBlink();
 
   useEffect(() => {
     invoke<PendingCall | null>('get_pending_call')
@@ -60,16 +62,30 @@ export default function CallPromptPage() {
           <X className="h-4 w-4" />
         </button>
 
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/mascot-rocket-wave.png"
-          alt=""
+        <span
           aria-hidden
-          width={72}
-          height={91}
-          draggable={false}
-          className="mt-1 h-[91px] w-[72px] flex-shrink-0 object-contain motion-safe:animate-mascot-float"
-        />
+          className="relative mt-1 block h-[91px] w-[72px] flex-shrink-0 motion-safe:animate-mascot-float"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/mascot-rocket-wave.png"
+            alt=""
+            width={72}
+            height={91}
+            draggable={false}
+            className="block h-full w-full object-contain"
+          />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/mascot-rocket-wave-blink.png"
+            alt=""
+            width={72}
+            height={91}
+            draggable={false}
+            className="absolute inset-0 block h-full w-full object-contain"
+            style={{ opacity: blinking ? 1 : 0 }}
+          />
+        </span>
 
         <div className="flex min-w-0 flex-1 flex-col">
           <p className="font-display text-[15px] font-bold text-brand-ink">Looks like a call started</p>
