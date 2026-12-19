@@ -5,7 +5,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { invoke } from '@tauri-apps/api/core';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { ArrowLeft, ArrowUp, LoaderIcon, MessageSquareText, RefreshCw, RotateCcw } from 'lucide-react';
+import { ArrowLeft, ArrowUp, CalendarRange, LoaderIcon, MessageSquareText, RefreshCw, RotateCcw } from 'lucide-react';
+import { WeekRecapDialog } from '@/components/Recap/WeekRecapDialog';
 import { Mascot } from '@/components/Mascot';
 import { BRAND } from '@/lib/brand';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
@@ -151,6 +152,7 @@ function AskContent() {
   };
 
   const [shuffle, setShuffle] = useState(0);
+  const [recapOpen, setRecapOpen] = useState(false);
   const suggestions = useMemo(
     () => pickSuggestions(meetingId ? SUGGESTIONS_ONE : SUGGESTIONS_ALL, 4),
     // A new set for each scope, and when asked for more ideas.
@@ -187,6 +189,16 @@ function AskContent() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {!meetingId && (
+              <button
+                type="button"
+                onClick={() => setRecapOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-brand-border px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-100"
+              >
+                <CalendarRange className="h-3.5 w-3.5" />
+                Summarize my week
+              </button>
+            )}
             {meetingId && (
               <button
                 type="button"
@@ -366,6 +378,7 @@ function AskContent() {
           </button>
         </form>
       </div>
+      <WeekRecapDialog open={recapOpen} onOpenChange={setRecapOpen} />
     </div>
   );
 }

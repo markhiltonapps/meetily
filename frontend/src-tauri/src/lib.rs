@@ -48,6 +48,7 @@ pub mod database;
 pub mod doodle;
 pub mod follow_up;
 pub mod action_items;
+pub mod recap;
 pub mod notifications;
 pub mod ollama;
 pub mod onboarding;
@@ -890,6 +891,7 @@ pub fn run() {
             follow_up::open_email_draft,
             action_items::list_action_items,
             action_items::set_action_item_done,
+            recap::summarize_period,
             call_detection::prompt_window::get_pending_call,
             call_detection::prompt_window::call_prompt_respond,
             api::api_get_profile,

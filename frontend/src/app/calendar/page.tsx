@@ -15,7 +15,8 @@ import {
   startOfMonth,
   startOfWeek,
 } from 'date-fns';
-import { CalendarDays, ChevronLeft, ChevronRight, Clock, FileText } from 'lucide-react';
+import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, Clock, FileText } from 'lucide-react';
+import { WeekRecapDialog } from '@/components/Recap/WeekRecapDialog';
 import { useSidebar, type CurrentMeeting } from '@/components/Sidebar/SidebarProvider';
 import { dayKey, formatDuration, formatMeetingTime, meetingDate } from '@/lib/meeting-dates';
 
@@ -32,6 +33,7 @@ export default function CalendarPage() {
   const [month, setMonth] = useState(() => startOfMonth(new Date()));
   const [selectedDay, setSelectedDay] = useState(() => new Date());
   const [previews, setPreviews] = useState<Record<string, string | null>>({});
+  const [recapOpen, setRecapOpen] = useState(false);
 
   // Meetings by local day, each day's list in time order.
   const meetingsByDay = useMemo(() => {
@@ -112,6 +114,14 @@ export default function CalendarPage() {
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setRecapOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand-teal-ink px-3 py-1.5 text-sm font-medium text-white hover:opacity-90"
+            >
+              <CalendarRange className="h-3.5 w-3.5" />
+              Recap my week
+            </button>
             <button
               type="button"
               onClick={goToToday}
@@ -235,6 +245,7 @@ export default function CalendarPage() {
           </div>
         </aside>
       </div>
+      <WeekRecapDialog open={recapOpen} onOpenChange={setRecapOpen} />
     </div>
   );
 }

@@ -140,7 +140,7 @@ pub(crate) async fn complete_with_configured_model<R: Runtime>(
 
 /// How much meeting text to hand the model. On-device models read slowly on
 /// a CPU, so they get less; cloud models get more.
-fn context_budget(provider: &LLMProvider) -> usize {
+pub(crate) fn context_budget(provider: &LLMProvider) -> usize {
     match provider {
         LLMProvider::BuiltInAI => 5_000,
         LLMProvider::Ollama => 6_000,
