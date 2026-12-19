@@ -868,6 +868,7 @@ pub fn run() {
             api::api_get_meetings,
             api::api_search_transcripts,
             ask::ask_meetings,
+            summary::title::api_suggest_meeting_title,
             call_detection::get_call_detection_settings,
             call_detection::set_call_detection_enabled,
             call_detection::ignore_call_app,

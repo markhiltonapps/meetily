@@ -3,6 +3,7 @@ import { MeetingSummary, Summary, Transcript } from '@/types';
 import { BlockNoteSummaryViewRef } from '@/components/AISummary/BlockNoteSummaryView';
 import { CurrentMeeting, useSidebar } from '@/components/Sidebar/SidebarProvider';
 import { invoke as invokeTauri } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { toast } from 'sonner';
 import { hasVisibleSummaryContent } from '@/lib/summary-content';
 
@@ -26,6 +27,27 @@ export function useMeetingData({ meeting, summaryData, onMeetingUpdated }: UseMe
 
   // Sidebar context
   const { setCurrentMeeting, setMeetings, meetings: sidebarMeetings } = useSidebar();
+
+  // The app names automatically named meetings after their summary; show
+  // the new title here as soon as it is saved.
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    listen<{ meetingId: string; title: string }>('meeting-title-updated', (event) => {
+      if (event.payload.meetingId === meeting.id) {
+        setMeetingTitle(event.payload.title);
+      }
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    }).catch((error) => {
+      console.warn('[useMeetingData] Could not listen for title updates:', error);
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [meeting.id]);
 
   // Sync aiSummary state when summaryData prop changes (fixes display of fetched summaries)
   useEffect(() => {

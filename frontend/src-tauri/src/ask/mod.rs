@@ -91,6 +91,46 @@ async fn resolve_model(pool: &SqlitePool) -> Result<ModelChoice, String> {
     Ok(choice)
 }
 
+/// Send one prompt to a resolved model and return its cleaned Markdown reply.
+async fn run_model<R: Runtime>(
+    app: &AppHandle<R>,
+    model: &ModelChoice,
+    system_prompt: &str,
+    user_prompt: &str,
+) -> Result<String, String> {
+    let app_data_dir = app.path().app_data_dir().ok();
+    let client = reqwest::Client::new();
+    let completion = generate_summary(
+        &client,
+        &model.provider,
+        &model.model,
+        &model.api_key,
+        system_prompt,
+        user_prompt,
+        model.ollama_endpoint.as_deref(),
+        model.custom_endpoint.as_deref(),
+        model.max_tokens,
+        model.temperature,
+        model.top_p,
+        app_data_dir.as_ref(),
+        None,
+    )
+    .await?;
+    Ok(clean_llm_markdown_detailed(&completion.content).markdown)
+}
+
+/// Run a short prompt on whichever summary model the user configured.
+/// Used for small jobs such as suggesting a meeting title.
+pub(crate) async fn complete_with_configured_model<R: Runtime>(
+    app: &AppHandle<R>,
+    pool: &SqlitePool,
+    system_prompt: &str,
+    user_prompt: &str,
+) -> Result<String, String> {
+    let model = resolve_model(pool).await?;
+    run_model(app, &model, system_prompt, user_prompt).await
+}
+
 /// How much meeting text to hand the model. On-device models read slowly on
 /// a CPU, so they get less; cloud models get more.
 fn context_budget(provider: &LLMProvider) -> usize {
@@ -301,30 +341,10 @@ pub async fn ask_meetings<R: Runtime>(
         model.provider
     );
 
-    let app_data_dir = app.path().app_data_dir().ok();
-    let client = reqwest::Client::new();
-    let completion = generate_summary(
-        &client,
-        &model.provider,
-        &model.model,
-        &model.api_key,
-        SYSTEM_PROMPT,
-        &user_prompt,
-        model.ollama_endpoint.as_deref(),
-        model.custom_endpoint.as_deref(),
-        model.max_tokens,
-        model.temperature,
-        model.top_p,
-        app_data_dir.as_ref(),
-        None,
-    )
-    .await
-    .map_err(|e| {
+    let answer = run_model(&app, &model, SYSTEM_PROMPT, &user_prompt).await.map_err(|e| {
         error!("Ask failed: {}", e);
         format!("The AI model couldn't answer: {}", e)
     })?;
-
-    let answer = clean_llm_markdown_detailed(&completion.content).markdown;
     if answer.trim().is_empty() {
         return Err("The AI model returned an empty answer. Try rephrasing your question.".to_string());
     }

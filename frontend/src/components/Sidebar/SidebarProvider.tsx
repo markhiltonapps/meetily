@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Analytics from '@/lib/analytics';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { useRecordingState } from '@/contexts/RecordingStateContext';
 import type { SummaryProcessResponse } from '@/types';
 
@@ -132,6 +133,26 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     fetchMeetings();
   }, [serverAddress, fetchMeetings]);
+
+  // Keep the list in step when the app names a meeting after its summary.
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    listen<{ meetingId: string; title: string }>('meeting-title-updated', (event) => {
+      const { meetingId, title } = event.payload;
+      setMeetings((prev) => prev.map((m) => (m.id === meetingId ? { ...m, title } : m)));
+      setCurrentMeeting((prev) => (prev && prev.id === meetingId ? { ...prev, title } : prev));
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    }).catch((error) => {
+      console.warn('[SidebarProvider] Could not listen for title updates:', error);
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
 
   useEffect(() => {
     const fetchSettings = async () => {

@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { TranscriptPanel } from '@/components/MeetingDetails/TranscriptPanel';
 import { SummaryPanel } from '@/components/MeetingDetails/SummaryPanel';
 import { MeetingDetailsSplitView, type MeetingDetailsTab } from '@/components/MeetingDetails/MeetingDetailsSplitView';
+import { MeetingHeader } from '@/components/MeetingDetails/MeetingHeader';
 import { ModelConfig } from '@/components/ModelSettingsModal';
 
 // Custom hooks
@@ -192,6 +193,12 @@ export default function PageContent({
       transition={{ duration: 0.3, ease: 'easeOut' }}
       className="flex flex-col h-screen min-w-0 bg-gray-50"
     >
+      <MeetingHeader
+        meetingId={meeting.id}
+        title={meetingData.meetingTitle}
+        createdAt={meeting.created_at}
+        onTitleSaved={meetingData.updateMeetingTitle}
+      />
       <div className="flex flex-1 min-w-0 overflow-hidden">
         <MeetingDetailsSplitView
           activeTab={activeTab}
