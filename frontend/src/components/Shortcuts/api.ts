@@ -5,16 +5,20 @@ export interface ShortcutSettings {
   enabled: boolean;
   /** Global-hotkey format, e.g. "CommandOrControl+Alt+R". */
   recordToggle: string;
+  /** Bookmarks the current moment while recording. */
+  bookmark: string;
   /** False when another app owns the keys or the system blocks shortcuts. */
   registered: boolean;
+  bookmarkRegistered: boolean;
 }
 
 export const DEFAULT_RECORD_SHORTCUT = 'CommandOrControl+Alt+R';
+export const DEFAULT_BOOKMARK_SHORTCUT = 'CommandOrControl+Alt+B';
 
 export const getShortcutSettings = () => invoke<ShortcutSettings>('get_shortcut_settings');
 
-export const setShortcutSettings = (enabled: boolean, recordToggle: string) =>
-  invoke<ShortcutSettings>('set_shortcut_settings', { enabled, recordToggle });
+export const setShortcutSettings = (enabled: boolean, recordToggle: string, bookmark?: string) =>
+  invoke<ShortcutSettings>('set_shortcut_settings', { enabled, recordToggle, bookmark: bookmark ?? null });
 
 export const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
@@ -69,18 +73,25 @@ export function shortcutFromEvent(event: KeyboardEvent): string | null {
 }
 
 /** The record shortcut as shown to people ("Ctrl+Alt+R"), or null when it isn't active. */
-export function useRecordShortcutLabel(): string | null {
+export const useRecordShortcutLabel = () => useShortcutLabel('record');
+
+/** The bookmark shortcut as shown to people ("Ctrl+Alt+B"), or null when it isn't active. */
+export const useBookmarkShortcutLabel = () => useShortcutLabel('bookmark');
+
+function useShortcutLabel(which: 'record' | 'bookmark'): string | null {
   const [label, setLabel] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
     getShortcutSettings()
       .then((settings) => {
-        if (!cancelled) setLabel(settings.enabled && settings.registered ? formatShortcut(settings.recordToggle) : null);
+        if (cancelled || !settings.enabled) return;
+        if (which === 'record' && settings.registered) setLabel(formatShortcut(settings.recordToggle));
+        if (which === 'bookmark' && settings.bookmarkRegistered) setLabel(formatShortcut(settings.bookmark));
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [which]);
   return label;
 }

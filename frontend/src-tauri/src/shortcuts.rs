@@ -1,5 +1,5 @@
-//! System-wide keyboard shortcuts: start or stop recording from any app,
-//! even while Neato_Rewind is hidden in the tray.
+//! System-wide keyboard shortcuts: start or stop recording (and bookmark a
+//! moment) from any app, even while Neato_Rewind is hidden in the tray.
 //!
 //! The chosen keys are kept in `shortcuts.json` in the app data folder.
 //! Shortcuts use the global-hotkey format, e.g. "CommandOrControl+Alt+R"
@@ -15,6 +15,11 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, S
 
 const SETTINGS_FILE: &str = "shortcuts.json";
 pub const DEFAULT_RECORD_TOGGLE: &str = "CommandOrControl+Alt+R";
+pub const DEFAULT_BOOKMARK: &str = "CommandOrControl+Alt+B";
+
+fn default_bookmark() -> String {
+    DEFAULT_BOOKMARK.to_string()
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -22,15 +27,27 @@ pub struct ShortcutSettings {
     pub enabled: bool,
     /// Starts recording, or stops it when a recording is running.
     pub record_toggle: String,
+    /// Bookmarks the current moment of a running recording.
+    #[serde(default = "default_bookmark")]
+    pub bookmark: String,
     /// Filled in when sent to the UI: false when another app already owns
     /// the keys or the system doesn't allow global shortcuts. Not stored.
     #[serde(default, skip_deserializing)]
     pub registered: bool,
+    /// The same, for the bookmark keys. Not stored.
+    #[serde(default, skip_deserializing)]
+    pub bookmark_registered: bool,
 }
 
 impl Default for ShortcutSettings {
     fn default() -> Self {
-        Self { enabled: true, record_toggle: DEFAULT_RECORD_TOGGLE.to_string(), registered: false }
+        Self {
+            enabled: true,
+            record_toggle: DEFAULT_RECORD_TOGGLE.to_string(),
+            bookmark: default_bookmark(),
+            registered: false,
+            bookmark_registered: false,
+        }
     }
 }
 
@@ -84,6 +101,11 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, shortcut: &Shortcut, event: Shortc
     if parse(&settings.record_toggle).map(|s| &s == shortcut).unwrap_or(false) {
         info!("Shortcut: toggling recording");
         crate::tray::toggle_recording(app);
+    } else if parse(&settings.bookmark).map(|s| &s == shortcut).unwrap_or(false) {
+        // Does nothing (beyond a log line) when no recording is running.
+        if let Err(e) = crate::bookmarks::bookmark_now(app, None) {
+            info!("Shortcut: bookmark skipped: {}", e);
+        }
     }
 }
 
@@ -93,17 +115,21 @@ pub fn init<R: Runtime>(app: &AppHandle<R>) {
     if !settings.enabled {
         return;
     }
-    match parse(&settings.record_toggle).and_then(|s| app.global_shortcut().register(s).map_err(|e| e.to_string())) {
-        Ok(()) => info!("Shortcut registered: {}", settings.record_toggle),
-        Err(e) => warn!("Could not register the recording shortcut {}: {}", settings.record_toggle, e),
+    for (what, keys) in [("recording", &settings.record_toggle), ("bookmark", &settings.bookmark)] {
+        match parse(keys).and_then(|s| app.global_shortcut().register(s).map_err(|e| e.to_string())) {
+            Ok(()) => info!("Shortcut registered: {}", keys),
+            Err(e) => warn!("Could not register the {} shortcut {}: {}", what, keys, e),
+        }
     }
 }
 
+fn is_registered<R: Runtime>(app: &AppHandle<R>, keys: &str) -> bool {
+    parse(keys).map(|s| app.global_shortcut().is_registered(s)).unwrap_or(false)
+}
+
 fn with_status<R: Runtime>(app: &AppHandle<R>, mut settings: ShortcutSettings) -> ShortcutSettings {
-    settings.registered = settings.enabled
-        && parse(&settings.record_toggle)
-            .map(|s| app.global_shortcut().is_registered(s))
-            .unwrap_or(false);
+    settings.registered = settings.enabled && is_registered(app, &settings.record_toggle);
+    settings.bookmark_registered = settings.enabled && is_registered(app, &settings.bookmark);
     settings
 }
 
@@ -112,40 +138,69 @@ pub async fn get_shortcut_settings<R: Runtime>(app: AppHandle<R>) -> Result<Shor
     Ok(with_status(&app, load_settings(&app)))
 }
 
-/// Turn the shortcut on or off, or change its keys. The new keys are tried
-/// before anything is saved, so a combination another app already owns is
-/// reported instead of silently not working.
+/// Turn the shortcuts on or off, or change their keys. The new keys are
+/// tried before anything is saved, so a combination another app already owns
+/// is reported instead of silently not working. `bookmark` left out keeps
+/// the current bookmark keys.
 #[tauri::command]
 pub async fn set_shortcut_settings<R: Runtime>(
     app: AppHandle<R>,
     enabled: bool,
     record_toggle: String,
+    bookmark: Option<String>,
 ) -> Result<ShortcutSettings, String> {
-    let record_toggle = record_toggle.trim().to_string();
-    let new_shortcut = parse(&record_toggle)?;
     let current = load_settings(&app);
-    let old_shortcut = parse(&current.record_toggle).ok();
+    let record_toggle = record_toggle.trim().to_string();
+    let bookmark = bookmark
+        .map(|b| b.trim().to_string())
+        .filter(|b| !b.is_empty())
+        .unwrap_or_else(|| current.bookmark.clone());
+    let new_record = parse(&record_toggle)?;
+    let new_bookmark = parse(&bookmark)?;
+    if new_record == new_bookmark {
+        return Err("Recording and bookmarking need different keys.".to_string());
+    }
     let manager = app.global_shortcut();
 
-    if let Some(old) = old_shortcut {
-        if manager.is_registered(old) {
-            let _ = manager.unregister(old);
+    let old: Vec<Shortcut> = [&current.record_toggle, &current.bookmark]
+        .into_iter()
+        .filter_map(|keys| parse(keys).ok())
+        .collect();
+    for shortcut in &old {
+        if manager.is_registered(*shortcut) {
+            let _ = manager.unregister(*shortcut);
         }
     }
     if enabled {
-        if let Err(e) = manager.register(new_shortcut) {
-            // Put the old shortcut back so nothing is lost.
-            if current.enabled {
-                if let Some(old) = old_shortcut {
-                    let _ = manager.register(old);
+        let mut done: Vec<Shortcut> = Vec::new();
+        for (what, shortcut) in [("recording", new_record), ("bookmark", new_bookmark)] {
+            if let Err(e) = manager.register(shortcut) {
+                // Undo and put the old shortcuts back so nothing is lost.
+                for registered in &done {
+                    let _ = manager.unregister(*registered);
                 }
+                if current.enabled {
+                    for shortcut in &old {
+                        let _ = manager.register(*shortcut);
+                    }
+                }
+                warn!("Could not register the {} shortcut: {}", what, e);
+                return Err(format!(
+                    "The {} keys are already used by another app or by the system. Try a different combination.",
+                    what
+                ));
             }
-            warn!("Could not register shortcut {}: {}", record_toggle, e);
-            return Err("Those keys are already used by another app or by the system. Try a different combination.".to_string());
+            done.push(shortcut);
         }
     }
 
-    let settings = ShortcutSettings { enabled, record_toggle, registered: false };
+    let settings = ShortcutSettings {
+        enabled,
+        record_toggle,
+        bookmark,
+        registered: false,
+        bookmark_registered: false,
+    };
     save_settings(&app, &settings)?;
     Ok(with_status(&app, settings))
 }
@@ -157,6 +212,8 @@ mod tests {
     #[test]
     fn default_shortcut_parses() {
         assert!(parse(DEFAULT_RECORD_TOGGLE).is_ok());
+        assert!(parse(DEFAULT_BOOKMARK).is_ok());
+        assert_ne!(parse(DEFAULT_RECORD_TOGGLE).unwrap(), parse(DEFAULT_BOOKMARK).unwrap());
         assert!(parse("CommandOrControl+Shift+F9").is_ok());
         assert!(parse("not a shortcut+").is_err());
     }
@@ -168,5 +225,7 @@ mod tests {
         assert!(!settings.enabled);
         assert_eq!(settings.record_toggle, "Alt+F8");
         assert!(!settings.registered);
+        // Settings saved before bookmarks existed get the default keys.
+        assert_eq!(settings.bookmark, DEFAULT_BOOKMARK);
     }
 }

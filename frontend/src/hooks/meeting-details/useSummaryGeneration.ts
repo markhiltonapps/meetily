@@ -9,6 +9,7 @@ import {
 import { ModelConfig } from '@/components/ModelSettingsModal';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
 import { invoke as invokeTauri } from '@tauri-apps/api/core';
+import { Bookmark, getMeetingBookmarks, markBookmarkedLines } from '@/lib/bookmarks';
 import { toast } from 'sonner';
 import Analytics from '@/lib/analytics';
 
@@ -434,7 +435,7 @@ export function useSummaryGeneration({
     }
   }, []);
 
-  const buildSummaryTranscriptPayload = useCallback((allTranscripts: Transcript[]) => {
+  const buildSummaryTranscriptPayload = useCallback((allTranscripts: Transcript[], bookmarks: Bookmark[] = []) => {
     const formatTime = (seconds: number | undefined, fallbackTimestamp: string): string => {
       if (seconds === undefined) {
         return fallbackTimestamp;
@@ -443,10 +444,16 @@ export function useSummaryGeneration({
       return `[${Math.floor(totalSecs / 60).toString().padStart(2, '0')}:${(totalSecs % 60).toString().padStart(2, '0')}]`;
     };
 
+    // Bookmarked lines are flagged (with a note at the top) so the summary
+    // covers them. Without bookmarks the text is unchanged.
+    const lines = allTranscripts.map((transcript, index) => ({
+      id: String(index),
+      timestamp: transcript.audio_start_time ?? Number.NEGATIVE_INFINITY,
+      text: `${formatTime(transcript.audio_start_time, transcript.timestamp)} ${transcript.text}`,
+    }));
+    const hasTimes = allTranscripts.some((transcript) => transcript.audio_start_time !== undefined);
     return {
-      transcriptText: allTranscripts
-        .map((transcript) => `${formatTime(transcript.audio_start_time, transcript.timestamp)} ${transcript.text}`)
-        .join('\n'),
+      transcriptText: markBookmarkedLines(lines, hasTimes ? bookmarks : []).join('\n'),
       transcriptTexts: allTranscripts.map((transcript) => transcript.text),
     };
   }, []);
@@ -500,8 +507,9 @@ export function useSummaryGeneration({
       return;
     }
 
+    const bookmarks = await getMeetingBookmarks(meeting.id);
     await processSummary({
-      ...buildSummaryTranscriptPayload(allTranscripts),
+      ...buildSummaryTranscriptPayload(allTranscripts, bookmarks),
       customPrompt,
     });
   }, [
@@ -525,8 +533,9 @@ export function useSummaryGeneration({
       return;
     }
 
+    const bookmarks = await getMeetingBookmarks(meeting.id);
     await processSummary({
-      ...buildSummaryTranscriptPayload(allTranscripts),
+      ...buildSummaryTranscriptPayload(allTranscripts, bookmarks),
       isRegeneration: true
     });
   }, [meeting.id, fetchAllTranscripts, buildSummaryTranscriptPayload, processSummary]);

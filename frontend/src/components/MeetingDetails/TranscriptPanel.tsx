@@ -4,7 +4,9 @@ import { Transcript, TranscriptSegmentData } from '@/types';
 import { TranscriptView } from '@/components/TranscriptView';
 import { VirtualizedTranscriptView } from '@/components/VirtualizedTranscriptView';
 import { TranscriptButtonGroup } from './TranscriptButtonGroup';
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
+import { Bookmark, deleteMeetingBookmark, getMeetingBookmarks } from '@/lib/bookmarks';
 
 interface TranscriptPanelProps {
   transcripts: Transcript[];
@@ -64,6 +66,31 @@ export function TranscriptPanel({
     }));
   }, [transcripts, usePagination, segments]);
 
+  // Moments bookmarked while recording, highlighted in the transcript.
+  const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
+  useEffect(() => {
+    if (!meetingId) return;
+    let cancelled = false;
+    getMeetingBookmarks(meetingId).then((list) => {
+      if (!cancelled) setBookmarks(list);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [meetingId]);
+
+  const removeBookmark = useCallback(
+    async (bookmark: Bookmark) => {
+      if (!meetingId) return;
+      try {
+        setBookmarks(await deleteMeetingBookmark(meetingId, bookmark.atSeconds));
+      } catch (error) {
+        toast.error('Could not remove the bookmark', { description: String(error) });
+      }
+    },
+    [meetingId]
+  );
+
   return (
     <div className="flex h-full min-w-0 w-full bg-white flex-col relative @container">
       {/* Title area */}
@@ -89,6 +116,8 @@ export function TranscriptPanel({
           enableStreaming={false}
           showConfidence={true}
           disableAutoScroll={disableAutoScroll}
+          bookmarks={bookmarks}
+          onRemoveBookmark={meetingId ? removeBookmark : undefined}
           hasMore={hasMore}
           isLoadingMore={isLoadingMore}
           totalCount={totalCount}

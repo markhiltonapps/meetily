@@ -50,6 +50,7 @@ pub mod follow_up;
 pub mod action_items;
 pub mod recap;
 pub mod storage;
+pub mod bookmarks;
 pub mod notifications;
 pub mod ollama;
 pub mod onboarding;
@@ -897,6 +898,10 @@ pub fn run() {
             storage::get_storage_overview,
             storage::set_storage_cleanup,
             storage::delete_old_audio,
+            bookmarks::add_bookmark,
+            bookmarks::get_current_bookmarks,
+            bookmarks::get_meeting_bookmarks,
+            bookmarks::delete_meeting_bookmark,
             call_detection::prompt_window::get_pending_call,
             call_detection::prompt_window::call_prompt_respond,
             api::api_get_profile,

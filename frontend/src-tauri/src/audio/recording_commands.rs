@@ -1431,6 +1431,19 @@ pub async fn get_meeting_folder_path() -> Result<Option<String>, String> {
     }
 }
 
+/// Where the running recording is: its meeting folder (if one was made) and
+/// how far into the recording we are, in seconds with pauses left out (the
+/// same clock as the transcript's `audio_start_time`). `None` when nothing
+/// is being recorded. Used to bookmark moments.
+pub(crate) fn current_recording_position() -> Option<(Option<std::path::PathBuf>, f64)> {
+    if !IS_RECORDING.load(Ordering::SeqCst) {
+        return None;
+    }
+    let guard = RECORDING_MANAGER.lock().ok()?;
+    let manager = guard.as_ref()?;
+    Some((manager.get_meeting_folder(), manager.get_active_recording_duration().unwrap_or(0.0)))
+}
+
 /// Get accumulated transcript segments from current recording session
 /// Used for syncing frontend state after page reload during active recording
 #[tauri::command]

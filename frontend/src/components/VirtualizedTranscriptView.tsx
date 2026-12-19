@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useReducer, startTransition, useEffect, useState, memo } from "react";
+import { useCallback, useRef, useReducer, startTransition, useEffect, useState, memo, useMemo } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useAutoScroll } from "@/hooks/useAutoScroll";
 import { useTranscriptStreaming } from "@/hooks/useTranscriptStreaming";
@@ -11,6 +11,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { TranscriptSegmentData } from "@/types";
 import { RocketMascot } from '@/components/RocketMascot';
 import { useRecordShortcutLabel } from '@/components/Shortcuts';
+import { Bookmark as BookmarkIcon } from 'lucide-react';
+import { Bookmark, bookmarkTargets, formatBookmarkTime } from '@/lib/bookmarks';
 
 export interface VirtualizedTranscriptViewProps {
     /** Transcript segments to display */
@@ -29,6 +31,10 @@ export interface VirtualizedTranscriptViewProps {
     showConfidence?: boolean;
     /** Completely disable auto-scroll behavior (for meeting details page) */
     disableAutoScroll?: boolean;
+    /** Bookmarked moments; the lines they point at are highlighted. */
+    bookmarks?: Bookmark[];
+    /** When given, each highlighted line offers to remove its bookmark. */
+    onRemoveBookmark?: (bookmark: Bookmark) => void;
 
     // Pagination props (infinite scroll)
     hasMore?: boolean;
@@ -73,6 +79,8 @@ const TranscriptSegment = memo(function TranscriptSegment({
     confidence,
     isStreaming,
     showConfidence,
+    bookmark,
+    onRemoveBookmark,
 }: {
     id: string;
     timestamp: number;
@@ -80,11 +88,32 @@ const TranscriptSegment = memo(function TranscriptSegment({
     confidence?: number;
     isStreaming: boolean;
     showConfidence: boolean;
+    bookmark?: Bookmark;
+    onRemoveBookmark?: (bookmark: Bookmark) => void;
 }) {
     const displayText = cleanStopWords(text) || (text.trim() === '' ? '[Silence]' : text);
 
     return (
-        <div id={`segment-${id}`} className="mb-3">
+        <div
+            id={`segment-${id}`}
+            className={bookmark ? "mb-3 -ml-3 rounded-r-md border-l-4 border-amber-400 bg-amber-50/70 py-1 pl-2 pr-2" : "mb-3"}
+        >
+            {bookmark && (
+                <div className="mb-0.5 flex items-center gap-1 text-xs font-medium text-amber-700">
+                    <BookmarkIcon className="h-3 w-3 fill-amber-400 text-amber-500" aria-hidden />
+                    Bookmarked at {formatBookmarkTime(bookmark.atSeconds)}
+                    {bookmark.note && <span className="font-normal text-amber-800">· {bookmark.note}</span>}
+                    {onRemoveBookmark && (
+                        <button
+                            type="button"
+                            onClick={() => onRemoveBookmark(bookmark)}
+                            className="ml-1 font-normal text-amber-600 underline-offset-2 hover:text-amber-800 hover:underline"
+                        >
+                            Remove
+                        </button>
+                    )}
+                </div>
+            )}
             <div className="flex items-start gap-2">
                 <Tooltip>
                     <TooltipTrigger>
@@ -121,6 +150,8 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
     enableStreaming = false,
     showConfidence = true,
     disableAutoScroll = false,
+    bookmarks,
+    onRemoveBookmark,
     hasMore = false,
     isLoadingMore = false,
     totalCount = 0,
@@ -130,6 +161,8 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
     // Create scroll ref first - shared between virtualizer and auto-scroll hook
     const scrollRef = useRef<HTMLDivElement>(null);
     const recordShortcut = useRecordShortcutLabel();
+    // Segment id -> the bookmark that points at it.
+    const bookmarkBySegment = useMemo(() => bookmarkTargets(segments, bookmarks ?? []), [bookmarks, segments]);
     // Ref for infinite scroll trigger element
     const loadMoreTriggerRef = useRef<HTMLDivElement>(null);
 
@@ -305,6 +338,8 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                                         confidence={segment.confidence}
                                         isStreaming={isStreaming}
                                         showConfidence={showConfidence}
+                                        bookmark={bookmarkBySegment.get(segment.id)}
+                                        onRemoveBookmark={onRemoveBookmark}
                                     />
                                 </div>
                             );
@@ -361,6 +396,8 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                                         confidence={segment.confidence}
                                         isStreaming={isStreaming}
                                         showConfidence={showConfidence}
+                                        bookmark={bookmarkBySegment.get(segment.id)}
+                                        onRemoveBookmark={onRemoveBookmark}
                                     />
                                 </motion.div>
                             );

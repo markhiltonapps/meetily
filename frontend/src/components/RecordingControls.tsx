@@ -5,7 +5,10 @@ import type { StopOutcome } from '@/services/recordingService';
 import { invoke } from '@tauri-apps/api/core';
 import { appDataDir } from '@tauri-apps/api/path';
 import { useCallback, useEffect, useState, useRef } from 'react';
-import { Play, Pause, Square, Mic, AlertCircle, X } from 'lucide-react';
+import { Play, Pause, Square, Mic, AlertCircle, X, Bookmark as BookmarkIcon } from 'lucide-react';
+import { toast } from 'sonner';
+import { addBookmark } from '@/lib/bookmarks';
+import { useBookmarkShortcutLabel } from '@/components/Shortcuts';
 import { ProcessRequest, SummaryResponse } from '@/types/summary';
 import { listen } from '@tauri-apps/api/event';
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -47,6 +50,20 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
   // Use global recording state context for pause state (syncs with tray operations)
   const recordingState = useRecordingState();
   const isPaused = recordingState.isPaused;
+  const bookmarkShortcut = useBookmarkShortcutLabel();
+  const [bookmarkPulse, setBookmarkPulse] = useState(false);
+
+  // The toast comes from the 'bookmark-added' event (see lib/bookmarks), so
+  // the button, tray menu and shortcut all confirm the same way.
+  const handleBookmark = useCallback(async () => {
+    setBookmarkPulse(true);
+    window.setTimeout(() => setBookmarkPulse(false), 600);
+    try {
+      await addBookmark();
+    } catch (error) {
+      toast.error('Could not bookmark this moment', { description: String(error) });
+    }
+  }, []);
   const isGloballyStopping = recordingState.isStopping;
   const isStartingRecording = recordingState.isStartingRecording;
 
@@ -463,6 +480,28 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
                         </TooltipTrigger>
                         <TooltipContent>
                           <p>Stop recording</p>
+                        </TooltipContent>
+                      </Tooltip>
+
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            onClick={() => {
+                              Analytics.trackButtonClick('bookmark_moment', 'recording_controls');
+                              handleBookmark();
+                            }}
+                            disabled={isStopping || isStartingRecording}
+                            aria-label="Bookmark this moment"
+                            className={`w-10 h-10 flex items-center justify-center rounded-full border-2 transition-all ${isStopping || isStartingRecording
+                              ? 'bg-gray-200 border-gray-300 text-gray-400'
+                              : 'bg-white border-amber-300 text-amber-500 hover:border-amber-400 hover:bg-amber-50'
+                              } ${bookmarkPulse ? 'scale-110 bg-amber-100' : ''}`}
+                          >
+                            <BookmarkIcon size={16} className={bookmarkPulse ? 'fill-amber-400' : ''} />
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          <p>Bookmark this moment{bookmarkShortcut ? ` (${bookmarkShortcut})` : ''}</p>
                         </TooltipContent>
                       </Tooltip>
                     </>

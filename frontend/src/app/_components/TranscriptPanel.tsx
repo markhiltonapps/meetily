@@ -10,6 +10,7 @@ import { usePermissionCheck } from '@/hooks/usePermissionCheck';
 import { ModalType } from '@/hooks/useModalState';
 import { useIsLinux } from '@/hooks/usePlatform';
 import { useMemo } from 'react';
+import { useLiveBookmarks } from '@/lib/bookmarks';
 
 /**
  * TranscriptPanel Component
@@ -36,6 +37,7 @@ export function TranscriptPanel({
   const { isRecording, isPaused } = useRecordingState();
   const { checkPermissions, isChecking, hasSystemAudio, hasMicrophone } = usePermissionCheck();
   const isLinux = useIsLinux();
+  const bookmarks = useLiveBookmarks(isRecording);
 
   // Convert transcripts to segments for virtualized view
   const segments = useMemo(() =>
@@ -113,6 +115,7 @@ export function TranscriptPanel({
               isStopping={isStopping}
               enableStreaming={isRecording}
               showConfidence={true}
+              bookmarks={bookmarks}
             />
           </div>
         </div>

@@ -1,2 +1,2 @@
 export { ShortcutSettings } from './ShortcutSettings';
-export { useRecordShortcutLabel, formatShortcut } from './api';
+export { useRecordShortcutLabel, useBookmarkShortcutLabel, formatShortcut } from './api';
