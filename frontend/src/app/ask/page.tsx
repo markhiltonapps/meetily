@@ -20,12 +20,15 @@ interface AskSource {
 interface AskResponse {
   answer: string;
   sources: AskSource[];
+  /** Related words the search also looked for (from the AI model). */
+  relatedTerms?: string[];
 }
 
 interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   sources?: AskSource[];
+  relatedTerms?: string[];
   error?: boolean;
 }
 
@@ -88,7 +91,15 @@ function AskContent() {
         meetingId: meetingId ?? null,
         history,
       });
-      setMessages((prev) => [...prev, { role: 'assistant', content: response.answer, sources: response.sources }]);
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'assistant',
+          content: response.answer,
+          sources: response.sources,
+          relatedTerms: response.relatedTerms,
+        },
+      ]);
     } catch (error) {
       setMessages((prev) => [
         ...prev,
@@ -224,6 +235,15 @@ function AskContent() {
                         ))}
                       </div>
                     </div>
+                  )}
+                  {message.relatedTerms && message.relatedTerms.length > 0 && (
+                    <p
+                      className="mt-1.5 truncate text-[11px] text-gray-500"
+                      title={message.relatedTerms.join(', ')}
+                    >
+                      Also searched for: {message.relatedTerms.slice(0, 8).join(', ')}
+                      {message.relatedTerms.length > 8 ? '…' : ''}
+                    </p>
                   )}
                 </div>
               </div>

@@ -8,7 +8,7 @@ use crate::database::repositories::setting::SettingsRepository;
 use crate::state::AppState;
 use crate::summary::llm_client::{generate_summary, LLMProvider};
 use crate::summary::processor::{clean_llm_markdown_detailed, rough_token_count};
-use log::{error, info};
+use log::{error, info, warn};
 use retrieval::{MeetingInfo, Passage, PassageKind, Segment};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
@@ -35,6 +35,8 @@ pub struct AskSource {
 pub struct AskResponse {
     pub answer: String,
     pub sources: Vec<AskSource>,
+    /// Related words the AI model suggested and the search also looked for.
+    pub related_terms: Vec<String>,
 }
 
 struct ModelChoice {
@@ -215,6 +217,75 @@ fn snippet(text: &str) -> String {
     }
 }
 
+const EXPAND_PROMPT: &str = "You help search a person's recorded meeting transcripts and notes. \
+Given their question, list words and short phrases that people would likely say out loud in a meeting about that topic: \
+synonyms, related terms and specific examples (for a question about cost: price, pricing, budget, quote, fees, dollars). \
+Reply with one line of comma-separated keywords only, at most 20. No explanations, no numbering.";
+
+/// Pull the keywords out of the model's reply, however it formatted them.
+fn parse_search_terms(reply: &str) -> Vec<String> {
+    let mut terms: Vec<String> = Vec::new();
+    for raw in reply.split(|c| c == ',' || c == '\n' || c == ';') {
+        // "Keywords: price" -> "price"
+        let raw = raw.rsplit(':').next().unwrap_or(raw);
+        let mut term = raw.trim().trim_start_matches(|c: char| c == '-' || c == '*' || c == '•').trim();
+        // A list number such as "2." or "1)", but not "3d printing".
+        let digits = term.chars().take_while(|c| c.is_ascii_digit()).count();
+        if digits > 0 && matches!(term[digits..].chars().next(), Some('.') | Some(')')) {
+            term = term[digits + 1..].trim();
+        }
+        let term = term
+            .trim_matches(|c: char| c == '"' || c == '\'' || c == '`' || c == '.')
+            .trim()
+            .to_lowercase();
+        if term.is_empty() || term.chars().count() > 40 || terms.contains(&term) {
+            continue;
+        }
+        terms.push(term);
+        if terms.len() >= 20 {
+            break;
+        }
+    }
+    terms
+}
+
+/// Ask the model which words would come up in meetings about the question,
+/// so "what did it cost" also finds "the quote was $12k". Gives up quietly
+/// (the search still has stems and the related-word table) on error or when
+/// the model is slow.
+async fn suggest_search_terms<R: Runtime>(
+    app: &AppHandle<R>,
+    model: &ModelChoice,
+    question: &str,
+    previous_question: Option<&str>,
+) -> Vec<String> {
+    let mut prompt = String::new();
+    if let Some(previous) = previous_question {
+        let previous: String = previous.chars().take(300).collect();
+        prompt.push_str(&format!("Their previous question (for context): {}\n", previous));
+    }
+    prompt.push_str(&format!("Question: {}", question));
+    let limit = match model.provider {
+        LLMProvider::BuiltInAI | LLMProvider::Ollama => std::time::Duration::from_secs(25),
+        _ => std::time::Duration::from_secs(10),
+    };
+    match tokio::time::timeout(limit, run_model(app, model, EXPAND_PROMPT, &prompt)).await {
+        Ok(Ok(reply)) => parse_search_terms(&reply),
+        Ok(Err(e)) => {
+            warn!("Ask: could not get related search terms: {}", e);
+            Vec::new()
+        }
+        Err(_) => {
+            warn!("Ask: related search terms took too long, searching without them");
+            Vec::new()
+        }
+    }
+}
+
+/// On-device models are slow, so they only widen the search when the
+/// question's own words (and the related-word table) found little.
+const STRONG_MATCH: f64 = 3.0;
+
 const SYSTEM_PROMPT: &str = "You are a helpful assistant that answers questions about the user's recorded meetings. \
 Use only the meeting notes and transcript excerpts provided. \
 When you use information from a meeting, mention the meeting's title or date. \
@@ -249,6 +320,7 @@ pub async fn ask_meetings<R: Runtime>(
                 "You don't have any recorded meetings yet. Record or import one, then ask me about it.".to_string()
             },
             sources: Vec::new(),
+            related_terms: Vec::new(),
         });
     }
 
@@ -260,14 +332,34 @@ pub async fn ask_meetings<R: Runtime>(
         return Ok(AskResponse {
             answer: "Your meetings don't have any transcript text yet, so there's nothing to search.".to_string(),
             sources: Vec::new(),
+            related_terms: Vec::new(),
         });
     }
 
     let budget = context_budget(&model.provider);
-    let scores = retrieval::score_passages(&question, &passages, &meetings);
+    let history = history.unwrap_or_default();
+    let previous_question = history.iter().rev().find(|turn| turn.role == "user").map(|turn| turn.content.as_str());
     let recency = retrieval::recency_ranks(&passages, &meetings);
     let total_tokens: usize = passages.iter().map(|p| rough_token_count(&p.text) + 20).sum();
-    let chosen: Vec<usize> = if meeting_id.is_some() && total_tokens <= budget {
+    let whole_meeting_fits = meeting_id.is_some() && total_tokens <= budget;
+
+    // Search with the question's own words and related words first, then
+    // widen with terms from the AI model when that is worth the wait.
+    let mut scores = retrieval::score_passages(&question, &retrieval::query_terms(&question, &[]), &passages, &meetings);
+    let mut related_terms = Vec::new();
+    if !whole_meeting_fits {
+        let best = scores.iter().copied().fold(0.0_f64, f64::max);
+        let worth_it = !matches!(model.provider, LLMProvider::BuiltInAI) || best < STRONG_MATCH;
+        if worth_it {
+            related_terms = suggest_search_terms(&app, &model, &question, previous_question).await;
+            if !related_terms.is_empty() {
+                let query = retrieval::query_terms(&question, &related_terms);
+                scores = retrieval::score_passages(&question, &query, &passages, &meetings);
+            }
+        }
+    }
+
+    let chosen: Vec<usize> = if whole_meeting_fits {
         // A single meeting that fits: give the model all of it.
         (0..passages.len()).collect()
     } else {
@@ -312,7 +404,6 @@ pub async fn ask_meetings<R: Runtime>(
         .join("\n");
 
     let earlier: String = history
-        .unwrap_or_default()
         .into_iter()
         .rev()
         .take(4)
@@ -339,10 +430,11 @@ pub async fn ask_meetings<R: Runtime>(
     user_prompt.push_str(&format!("Question: {}", question));
 
     info!(
-        "Ask: {} passages from {} meetings (~{} tokens) using {:?}",
+        "Ask: {} passages from {} meetings (~{} tokens, {} related terms) using {:?}",
         chosen.len(),
         meeting_order.len(),
         rough_token_count(&user_prompt),
+        related_terms.len(),
         model.provider
     );
 
@@ -367,5 +459,21 @@ pub async fn ask_meetings<R: Runtime>(
         })
         .collect();
 
-    Ok(AskResponse { answer, sources })
+    Ok(AskResponse { answer, sources, related_terms })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_search_terms;
+
+    #[test]
+    fn search_terms_are_parsed_from_loose_replies() {
+        assert_eq!(parse_search_terms("price, pricing, Budget, quote"), vec!["price", "pricing", "budget", "quote"]);
+        assert_eq!(
+            parse_search_terms("Keywords: price, \"fees\"\n- invoice\n2. dollars."),
+            vec!["price", "fees", "invoice", "dollars"]
+        );
+        assert_eq!(parse_search_terms("1) 3d printing, 2. quote"), vec!["3d printing", "quote"]);
+        assert!(parse_search_terms("").is_empty());
+    }
 }
