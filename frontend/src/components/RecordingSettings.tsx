@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { useRecordingState } from '@/contexts/RecordingStateContext';
 import { useConfig } from '@/contexts/ConfigContext';
 import { CallDetectionSettings } from '@/components/CallDetection';
+import { ShortcutSettings } from '@/components/Shortcuts';
 
 export interface RecordingPreferences {
   device_selection_version: [number, number];
@@ -236,6 +237,9 @@ export function RecordingSettings({ onSave }: RecordingSettingsProps) {
 
       {/* Call detection: ask to record when a call starts */}
       <CallDetectionSettings />
+
+      {/* System-wide shortcut to start/stop recording */}
+      <ShortcutSettings />
 
       {/* Recording Notification Toggle */}
       <div className="flex items-center justify-between p-4 border rounded-lg">

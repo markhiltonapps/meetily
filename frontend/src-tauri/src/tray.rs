@@ -53,6 +53,12 @@ fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, item_id: &str) {
         _ => {}
     }
 }
+/// Start recording, or stop it if one is running. Used by the tray menu and
+/// the global keyboard shortcut.
+pub(crate) fn toggle_recording<R: Runtime>(app: &AppHandle<R>) {
+    toggle_recording_handler(app);
+}
+
 fn toggle_recording_handler<R: Runtime>(app: &AppHandle<R>) {
     focus_main_window(app);
     let app_clone = app.clone();

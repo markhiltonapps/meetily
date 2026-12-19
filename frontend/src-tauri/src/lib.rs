@@ -54,6 +54,7 @@ pub mod anthropic;
 pub mod groq;
 pub mod openrouter;
 pub mod parakeet_engine;
+pub mod shortcuts;
 pub mod state;
 pub mod summary;
 pub mod tray;
@@ -576,6 +577,11 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, shortcut, event| shortcuts::handle(app, shortcut, event))
+                .build(),
+        )
         .manage(whisper_engine::parallel_commands::ParallelProcessorState::new())
         .manage(Arc::new(RwLock::new(
             None::<notifications::manager::NotificationManager<tauri::Wry>>,
@@ -636,6 +642,9 @@ pub fn run() {
 
             // Watch for calls (another app using the microphone) and offer to record
             call_detection::start(_app.handle().clone());
+
+            // System-wide shortcut to start/stop recording from any app
+            shortcuts::init(_app.handle());
 
             // Initialize notification system with proper defaults
             log::info!("Initializing notification system...");
@@ -873,6 +882,8 @@ pub fn run() {
             call_detection::set_call_detection_enabled,
             call_detection::ignore_call_app,
             call_detection::unignore_call_app,
+            shortcuts::get_shortcut_settings,
+            shortcuts::set_shortcut_settings,
             call_detection::prompt_window::get_pending_call,
             call_detection::prompt_window::call_prompt_respond,
             api::api_get_profile,

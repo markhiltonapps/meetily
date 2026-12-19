@@ -10,6 +10,7 @@ import { RecordingStatusBar } from "./RecordingStatusBar";
 import { motion, AnimatePresence } from "framer-motion";
 import { TranscriptSegmentData } from "@/types";
 import { RocketMascot } from '@/components/RocketMascot';
+import { useRecordShortcutLabel } from '@/components/Shortcuts';
 
 export interface VirtualizedTranscriptViewProps {
     /** Transcript segments to display */
@@ -128,6 +129,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
 }) => {
     // Create scroll ref first - shared between virtualizer and auto-scroll hook
     const scrollRef = useRef<HTMLDivElement>(null);
+    const recordShortcut = useRecordShortcutLabel();
     // Ref for infinite scroll trigger element
     const loadMoreTriggerRef = useRef<HTMLDivElement>(null);
 
@@ -261,6 +263,11 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                             <RocketMascot height={150} className="mx-auto mb-1" />
                             <p className="text-lg font-semibold">Welcome to Neato_Rewind!</p>
                             <p className="text-xs mt-1">Start recording to see live transcription</p>
+                            {recordShortcut && (
+                                <p className="text-xs mt-1 text-gray-400">
+                                    Tip: press <span className="font-semibold text-gray-500">{recordShortcut}</span> in any app to start or stop
+                                </p>
+                            )}
                         </>
                     )}
                 </motion.div>
