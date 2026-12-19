@@ -1,11 +1,11 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { invoke } from '@tauri-apps/api/core';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { ArrowLeft, ArrowUp, LoaderIcon, MessageSquareText, RotateCcw } from 'lucide-react';
+import { ArrowLeft, ArrowUp, LoaderIcon, MessageSquareText, RefreshCw, RotateCcw } from 'lucide-react';
 import { Mascot } from '@/components/Mascot';
 import { BRAND } from '@/lib/brand';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
@@ -32,11 +32,20 @@ interface ChatMessage {
   error?: boolean;
 }
 
+// Starter questions. The first one always shows; the rest rotate.
 const SUGGESTIONS_ALL = [
   'What did we decide in my last meeting?',
   'What are my open action items?',
   'Summarize this week’s meetings',
+  'What did I promise to do this week?',
+  'Who am I waiting on for something?',
   'When did we last talk about pricing?',
+  'What risks or concerns came up recently?',
+  'What questions are still open?',
+  'What deadlines are coming up?',
+  'What did customers ask for?',
+  'Which meetings had decisions about budget?',
+  'What changed since last week?',
 ];
 
 const SUGGESTIONS_ONE = [
@@ -44,7 +53,37 @@ const SUGGESTIONS_ONE = [
   'What are the action items and who owns them?',
   'What questions were left open?',
   'Write a short follow-up email',
+  'What did I agree to do?',
+  'Were any numbers, prices or dates mentioned?',
+  'What concerns did people raise?',
+  'Summarize this in three bullet points',
 ];
+
+// Offered under the latest answer.
+const FOLLOW_UPS_ALL = [
+  'Which meeting was that in?',
+  'What are the next steps?',
+  'Who owns each next step?',
+  'Turn this into a short email',
+  'Anything else related to this?',
+];
+
+const FOLLOW_UPS_ONE = [
+  'What are the next steps?',
+  'Who said that?',
+  'Turn this into a short email',
+  'Explain that in more detail',
+];
+
+/** The first suggestion, then `count - 1` others picked at random. */
+function pickSuggestions(list: string[], count: number): string[] {
+  const rest = list.slice(1);
+  for (let i = rest.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [rest[i], rest[j]] = [rest[j], rest[i]];
+  }
+  return [list[0], ...rest.slice(0, count - 1)];
+}
 
 function formatDate(value: string) {
   const date = new Date(value);
@@ -111,7 +150,18 @@ function AskContent() {
     }
   };
 
-  const suggestions = meetingId ? SUGGESTIONS_ONE : SUGGESTIONS_ALL;
+  const [shuffle, setShuffle] = useState(0);
+  const suggestions = useMemo(
+    () => pickSuggestions(meetingId ? SUGGESTIONS_ONE : SUGGESTIONS_ALL, 4),
+    // A new set for each scope, and when asked for more ideas.
+    [meetingId, shuffle],
+  );
+  const lastMessage = messages[messages.length - 1];
+  const lastQuestion = [...messages].reverse().find((m) => m.role === 'user')?.content;
+  const followUps =
+    !isAsking && lastMessage?.role === 'assistant' && !lastMessage.error
+      ? (meetingId ? FOLLOW_UPS_ONE : FOLLOW_UPS_ALL).filter((q) => q !== lastQuestion).slice(0, 3)
+      : [];
 
   return (
     <div className="flex h-screen flex-col bg-gray-50">
@@ -185,6 +235,14 @@ function AskContent() {
                   </button>
                 ))}
               </div>
+              <button
+                type="button"
+                onClick={() => setShuffle((n) => n + 1)}
+                className="mt-3 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+              >
+                <RefreshCw className="h-3 w-3" />
+                More ideas
+              </button>
             </div>
           )}
 
@@ -248,6 +306,21 @@ function AskContent() {
                 </div>
               </div>
             ),
+          )}
+
+          {followUps.length > 0 && (
+            <div className="flex flex-wrap gap-2 pl-11">
+              {followUps.map((question) => (
+                <button
+                  key={question}
+                  type="button"
+                  onClick={() => ask(question)}
+                  className="rounded-full border border-brand-border bg-white/60 px-3 py-1 text-xs text-gray-700 transition-colors hover:border-brand-teal hover:text-gray-900"
+                >
+                  {question}
+                </button>
+              ))}
+            </div>
           )}
 
           {isAsking && (
