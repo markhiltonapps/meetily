@@ -15,6 +15,22 @@ impl MeetingsRepository {
         Ok(meetings)
     }
 
+    /// Recorded length of each meeting in seconds: the end time of its last
+    /// transcript segment. Meetings without timed segments are left out.
+    pub async fn get_meeting_durations(
+        pool: &SqlitePool,
+    ) -> Result<std::collections::HashMap<String, f64>, sqlx::Error> {
+        let rows: Vec<(String, Option<f64>)> = sqlx::query_as(
+            "SELECT meeting_id, MAX(audio_end_time) FROM transcripts GROUP BY meeting_id",
+        )
+        .fetch_all(pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(id, end)| end.filter(|e| *e > 0.0).map(|e| (id, e)))
+            .collect())
+    }
+
     pub async fn delete_meeting(pool: &SqlitePool, meeting_id: &str) -> Result<bool, SqlxError> {
         if meeting_id.trim().is_empty() {
             return Err(SqlxError::Protocol(

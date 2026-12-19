@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { ChevronDown, ChevronRight, File, Settings, ChevronLeftCircle, ChevronRightCircle, Calendar, StickyNote, Home, Trash2, Mic, Square, Plus, Search, Pencil, NotebookPen, SearchIcon, X, Upload, MessageSquareText } from 'lucide-react';
+import { ChevronDown, ChevronRight, File, Settings, ChevronLeftCircle, ChevronRightCircle, Calendar, StickyNote, Home, Trash2, Mic, Square, Plus, Search, Pencil, NotebookPen, SearchIcon, X, Upload, MessageSquareText, CalendarDays } from 'lucide-react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useSidebar } from './SidebarProvider';
 import type { CurrentMeeting } from '@/components/Sidebar/SidebarProvider';
@@ -16,6 +16,7 @@ import { toast } from 'sonner';
 import { useRecordingState } from '@/contexts/RecordingStateContext';
 import { useImportDialog } from '@/contexts/ImportDialogContext';
 import { useConfig } from '@/contexts/ConfigContext';
+import { groupMeetingsByDate, meetingSubtitle } from '@/lib/meeting-dates';
 
 import {
   Dialog,
@@ -37,6 +38,8 @@ interface SidebarItem {
   title: string;
   type: 'folder' | 'file';
   children?: SidebarItem[];
+  createdAt?: string;
+  durationSeconds?: number | null;
 }
 
 const Sidebar: React.FC = () => {
@@ -490,6 +493,21 @@ const Sidebar: React.FC = () => {
           <Tooltip>
             <TooltipTrigger asChild>
               <button
+                onClick={() => router.push('/calendar')}
+                aria-label="Calendar"
+                className={`p-2 rounded-lg transition-colors duration-150 ${pathname === '/calendar' ? 'bg-gray-100' : 'hover:bg-gray-100'}`}
+              >
+                <CalendarDays className="w-5 h-5 text-gray-600" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right">
+              <p>Calendar</p>
+            </TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
                 onClick={handleRecordingToggle}
                 disabled={isRecording}
                 className={`p-2 ${isRecording ? 'bg-red-500 cursor-not-allowed' : 'bg-red-500 hover:bg-red-600'} rounded-full transition-colors duration-150 shadow-sm`}
@@ -658,6 +676,10 @@ const Sidebar: React.FC = () => {
                 )}
               </div>
 
+              {isMeetingItem && meetingSubtitle(item) && (
+                <div className="ml-8 mt-0.5 text-xs text-gray-500">{meetingSubtitle(item)}</div>
+              )}
+
               {/* Show transcript match snippet if available */}
               {hasTranscriptMatch && (
                 <div className="mt-1 ml-8 text-xs text-gray-500 bg-yellow-50 p-1.5 rounded border border-yellow-100 line-clamp-2">
@@ -756,6 +778,15 @@ const Sidebar: React.FC = () => {
                 <span>Ask your meetings</span>
               </div>
             )}
+            {!isCollapsed && (
+              <div
+                onClick={() => router.push('/calendar')}
+                className={`p-3 text-lg font-semibold items-center h-10 flex mx-3 mt-1 rounded-lg cursor-pointer ${pathname === '/calendar' ? 'bg-gray-100' : 'hover:bg-gray-100'}`}
+              >
+                <CalendarDays className="w-4 h-4 mr-2" />
+                <span>Calendar</span>
+              </div>
+            )}
           </div>
 
           {/* Content area */}
@@ -787,7 +818,16 @@ const Sidebar: React.FC = () => {
                   .filter(item => item.type === 'folder' && expandedFolders.has(item.id) && item.children)
                   .map(item => (
                     <div key={`${item.id}-children`} className="mx-3">
-                      {item.children!.map(child => renderItem(child, 1))}
+                      {item.id === 'meetings'
+                        ? groupMeetingsByDate(item.children!).map(group => (
+                          <div key={group.key} className="mb-2">
+                            <div className="sticky top-0 z-10 bg-white px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                              {group.label}
+                            </div>
+                            {group.meetings.map(child => renderItem(child, 1))}
+                          </div>
+                        ))
+                        : item.children!.map(child => renderItem(child, 1))}
                     </div>
                   ))}
               </div>

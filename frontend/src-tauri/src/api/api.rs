@@ -31,6 +31,12 @@ pub struct ApiResponse<T> {
 pub struct Meeting {
     pub id: String,
     pub title: String,
+    /// When the meeting was created, RFC 3339 in UTC.
+    #[serde(rename = "createdAt")]
+    pub created_at: String,
+    /// Recorded length in seconds, when the transcript has timings.
+    #[serde(rename = "durationSeconds")]
+    pub duration_seconds: Option<f64>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -372,10 +378,19 @@ pub async fn api_get_meetings<R: Runtime>(
     match meetings {
         Ok(meeting_models) => {
             log_info!("Successfully got {} meetings", meeting_models.len());
+            // Lengths are extra detail: show the list even if they can't be read.
+            let durations = MeetingsRepository::get_meeting_durations(pool)
+                .await
+                .unwrap_or_else(|e| {
+                    log_warn!("Could not read meeting lengths: {}", e);
+                    HashMap::new()
+                });
 
             let result: Vec<Meeting> = meeting_models
                 .into_iter()
                 .map(|m| Meeting {
+                    duration_seconds: durations.get(&m.id).copied(),
+                    created_at: m.created_at.0.to_rfc3339(),
                     id: m.id,
                     title: m.title,
                 })
@@ -922,6 +937,99 @@ pub async fn api_get_meeting_transcripts<R: Runtime>(
     }
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MeetingPreview {
+    pub meeting_id: String,
+    pub preview: Option<String>,
+}
+
+const PREVIEW_CHARS: usize = 160;
+
+/// Shorten text to about `limit` characters, cutting at a word boundary.
+fn shorten(text: &str, limit: usize) -> String {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.chars().count() <= limit {
+        return text;
+    }
+    let cut: String = text.chars().take(limit).collect();
+    let cut = match cut.rfind(' ') {
+        Some(i) if i > limit / 2 => &cut[..i],
+        _ => cut.as_str(),
+    };
+    format!("{}…", cut.trim_end_matches(|c: char| c == ',' || c == ';' || c == ':' || c.is_whitespace()))
+}
+
+/// The first line of real prose in a summary: skips headings, section
+/// labels, tables and rules, and strips list and emphasis markers.
+pub(crate) fn preview_from_markdown(markdown: &str) -> Option<String> {
+    for raw in markdown.lines() {
+        let line = raw.trim();
+        if line.is_empty()
+            || line.starts_with('#')
+            || line.starts_with('|')
+            || line.starts_with("---")
+            || line.starts_with("```")
+        {
+            continue;
+        }
+        let line = line.trim_start_matches(|c: char| c == '-' || c == '*' || c == '+' || c == '>' || c.is_whitespace());
+        let line = line.trim_start_matches(|c: char| c.is_ascii_digit());
+        let line = line.trim_start_matches(|c: char| c == '.' || c == ')' || c.is_whitespace());
+        let plain: String = line.chars().filter(|c| !matches!(c, '*' | '_' | '`')).collect();
+        let plain = plain.trim();
+        // A bold section label such as "**Summary**" or "Action Items:".
+        let is_label = plain.split_whitespace().count() <= 4
+            && (raw.trim().starts_with("**") || raw.trim().starts_with("__") || plain.ends_with(':'));
+        if plain.is_empty() || is_label || plain.contains("<Add") {
+            continue;
+        }
+        return Some(shorten(plain, PREVIEW_CHARS));
+    }
+    None
+}
+
+/// One-line previews for the calendar: the start of each meeting's
+/// finished summary, or of its transcript when there is no summary yet.
+#[tauri::command]
+pub async fn api_get_meeting_previews(
+    state: tauri::State<'_, AppState>,
+    meeting_ids: Vec<String>,
+) -> Result<Vec<MeetingPreview>, String> {
+    let pool = state.db_manager.pool();
+    let mut previews = Vec::with_capacity(meeting_ids.len());
+    for meeting_id in meeting_ids.into_iter().take(200) {
+        let summary: Option<(Option<String>,)> = sqlx::query_as(
+            "SELECT result FROM summary_processes WHERE meeting_id = ? AND status = 'completed'",
+        )
+        .bind(&meeting_id)
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        let mut preview = summary
+            .and_then(|(result,)| result)
+            .and_then(|result| serde_json::from_str::<serde_json::Value>(&result).ok())
+            .and_then(|json| json.get("markdown").and_then(|m| m.as_str()).map(str::to_string))
+            .and_then(|markdown| preview_from_markdown(&markdown));
+        if preview.is_none() {
+            let rows: Vec<(String,)> = sqlx::query_as(
+                "SELECT transcript FROM transcripts WHERE meeting_id = ?
+                 ORDER BY COALESCE(audio_start_time, 0), timestamp LIMIT 8",
+            )
+            .bind(&meeting_id)
+            .fetch_all(pool)
+            .await
+            .map_err(|e| e.to_string())?;
+            let text = rows.into_iter().map(|(t,)| t).collect::<Vec<_>>().join(" ");
+            if !text.trim().is_empty() {
+                preview = Some(shorten(&text, PREVIEW_CHARS));
+            }
+        }
+        previews.push(MeetingPreview { meeting_id, preview });
+    }
+    Ok(previews)
+}
+
 #[tauri::command]
 pub async fn api_save_meeting_title<R: Runtime>(
     _app: AppHandle<R>,
@@ -1432,5 +1540,32 @@ mod external_url_tests {
         ] {
             assert!(parse_external_url(raw).is_err(), "accepted {raw:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod meeting_preview_tests {
+    use super::{preview_from_markdown, shorten};
+
+    #[test]
+    fn preview_skips_headings_labels_and_placeholders() {
+        let md = "# <Add Title here>\n\n**Summary**\n\nThe team reviewed **Q1 pricing** for Acme.\n\n**Action Items**\n- Sam updates the page";
+        assert_eq!(preview_from_markdown(md).as_deref(), Some("The team reviewed Q1 pricing for Acme."));
+    }
+
+    #[test]
+    fn preview_uses_list_items_and_tables_are_skipped() {
+        let md = "## Key points\n| a | b |\n|---|---|\n1. Ship the beta on Monday";
+        assert_eq!(preview_from_markdown(md).as_deref(), Some("Ship the beta on Monday"));
+        assert_eq!(preview_from_markdown("# Only a heading\n\n**Notes**"), None);
+    }
+
+    #[test]
+    fn shorten_cuts_at_a_word() {
+        let long = "word ".repeat(60);
+        let short = shorten(&long, 20);
+        assert!(short.ends_with('…'));
+        assert!(short.chars().count() <= 21);
+        assert_eq!(shorten("  a  b ", 20), "a b");
     }
 }

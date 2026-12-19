@@ -15,11 +15,17 @@ interface SidebarItem {
   title: string;
   type: 'folder' | 'file';
   children?: SidebarItem[];
+  createdAt?: string;
+  durationSeconds?: number | null;
 }
 
 export interface CurrentMeeting {
   id: string;
   title: string;
+  /** RFC 3339 creation time, from api_get_meetings. */
+  createdAt?: string;
+  /** Recorded length in seconds, when known. */
+  durationSeconds?: number | null;
 }
 
 // Search result type for transcript search
@@ -115,10 +121,12 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
   const fetchMeetings = React.useCallback(async () => {
     if (serverAddress) {
       try {
-        const meetings = await invoke('api_get_meetings') as Array<{ id: string, title: string }>;
-        const transformedMeetings = meetings.map((meeting: any) => ({
+        const meetings = await invoke('api_get_meetings') as CurrentMeeting[];
+        const transformedMeetings = meetings.map((meeting) => ({
           id: meeting.id,
-          title: meeting.title
+          title: meeting.title,
+          createdAt: meeting.createdAt,
+          durationSeconds: meeting.durationSeconds ?? null,
         }));
         setMeetings(transformedMeetings);
         Analytics.trackBackendConnection(true);
@@ -168,7 +176,13 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
       title: 'Meeting Notes',
       type: 'folder' as const,
       children: [
-        ...meetings.map(meeting => ({ id: meeting.id, title: meeting.title, type: 'file' as const }))
+        ...meetings.map(meeting => ({
+          id: meeting.id,
+          title: meeting.title,
+          type: 'file' as const,
+          createdAt: meeting.createdAt,
+          durationSeconds: meeting.durationSeconds,
+        }))
       ]
     },
   ];
