@@ -1,0 +1,30 @@
+{
+  // Invite-only download page and update host for Neato_Rewind.
+  // rewind.neatoventures.dev         -> download page, behind Cloudflare Access
+  // rewind-updates.neatoventures.dev -> latest.json + installers for the in-app updater
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "neato-rewind-downloads",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "rewind.neatoventures.dev", "custom_domain": true },
+    { "pattern": "rewind-updates.neatoventures.dev", "custom_domain": true }
+  ],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    // Every request reaches the Worker first, so nothing skips the invite check.
+    "run_worker_first": true
+  },
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "neato-rewind-downloads" }],
+  "vars": {
+    "SITE_HOST": "rewind.neatoventures.dev",
+    "UPDATES_HOST": "rewind-updates.neatoventures.dev",
+    // Filled in once Cloudflare Access is set up; until then the page stays locked.
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": ""
+  },
+  "observability": { "enabled": true }
+}
