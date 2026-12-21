@@ -9,8 +9,12 @@ export function setUpdateDialogCallback(callback: () => void) {
   globalShowDialogCallback = callback;
 }
 
+/** One notice per update: a later check replaces it instead of stacking. */
+const UPDATE_TOAST_ID = 'app-update-available';
+
 export function showUpdateNotification(updateInfo: UpdateInfo, onUpdateClick?: () => void) {
   const handleClick = () => {
+    toast.dismiss(UPDATE_TOAST_ID);
     if (onUpdateClick) {
       onUpdateClick();
     } else if (globalShowDialogCallback) {
@@ -18,15 +22,14 @@ export function showUpdateNotification(updateInfo: UpdateInfo, onUpdateClick?: (
     }
   };
 
-  toast.info(
-    <div className="flex items-center justify-between gap-4">
-      <div className="flex items-center gap-2">
-        <Download className="h-4 w-4" />
+  // Stays until the person acts on it or closes it, so it can't be missed.
+  toast(
+    <div className="flex w-full items-center justify-between gap-4">
+      <div className="flex items-center gap-2.5">
+        <Download className="h-5 w-5 shrink-0 text-[#F75A33]" />
         <div>
-          <p className="font-medium">Update Available</p>
-          <p className="text-sm text-muted-foreground">
-            Version {updateInfo.version} is now available
-          </p>
+          <p className="font-medium text-[#291A14]">A new version is ready</p>
+          <p className="text-sm text-[#74625A]">Neato_Rewind {updateInfo.version} · takes about a minute</p>
         </div>
       </div>
       <button
@@ -34,13 +37,14 @@ export function showUpdateNotification(updateInfo: UpdateInfo, onUpdateClick?: (
           e.stopPropagation();
           handleClick();
         }}
-        className="text-sm font-medium text-blue-600 hover:text-blue-700 underline"
+        className="shrink-0 rounded-md bg-[#F75A33] px-3 py-1.5 text-sm font-medium text-white hover:bg-[#e04e29]"
       >
-        View Details
+        Update now
       </button>
     </div>,
     {
-      duration: 10000,
+      id: UPDATE_TOAST_ID,
+      duration: Infinity,
       position: 'bottom-center',
     }
   );

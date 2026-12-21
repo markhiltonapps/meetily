@@ -1,7 +1,7 @@
 {
     "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
     "productName": "Neato_Rewind",
-    "version": "0.5.1",
+    "version": "0.5.2",
     "identifier": "com.neatoventures.rewind",
     "build": {
         "frontendDist": "../out",
@@ -141,7 +141,7 @@
     },
     "plugins": {
         "updater": {
-            "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEVDQTYzMUQ3ODc5N0M4MkEKUldRcXlKZUgxekdtN09DRkVWSHNpZlJseEVOUmpNd1dDSTNaLzZ3MXJGTnY3WW1pdnlOYjBpbkIK",
+            "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlDODE1NkJFQzNCRUY4RjMKUldUeitMN0R2bGFCbk1uMG1Kb3A0enJKbWhuUGx1MUlqbzI4aC9vQzZPT0lvZEVaTXNuMDZoak8K",
             "endpoints": [
                 "https://github.com/markhiltonapps/meetily/releases/latest/download/latest.json"
             ]

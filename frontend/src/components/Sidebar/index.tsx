@@ -33,6 +33,18 @@ import { ComplianceNotification } from '../ComplianceNotification';
 import { Input } from '../ui/input';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '../ui/input-group';
 
+/** The installed version, read from the app so it is right after every update. */
+function AppVersionLabel() {
+  const [version, setVersion] = useState<string | null>(null);
+  useEffect(() => {
+    import('@tauri-apps/api/app')
+      .then(({ getVersion }) => getVersion())
+      .then(setVersion)
+      .catch(() => setVersion(null));
+  }, []);
+  return version ? <>v{version}</> : null;
+}
+
 interface SidebarItem {
   id: string;
   title: string;
@@ -900,7 +912,7 @@ const Sidebar: React.FC = () => {
             </button>
             <FeedbackLink isCollapsed={isCollapsed} />
             <div className="w-full flex items-center justify-center px-3 py-1 text-xs text-gray-400">
-              v0.5.1
+              <AppVersionLabel />
             </div>
           </div>
         )}

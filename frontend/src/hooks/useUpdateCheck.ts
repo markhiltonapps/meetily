@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { updateService, UpdateInfo } from '@/services/updateService';
 import { showUpdateNotification } from '@/components/UpdateNotification';
 
+/** How often an open app looks for a new version. */
+const UPDATE_RECHECK_MS = 6 * 60 * 60 * 1000;
+
 interface UseUpdateCheckOptions {
   checkOnMount?: boolean;
   showNotification?: boolean;
@@ -53,7 +56,15 @@ export function useUpdateCheck(options: UseUpdateCheckOptions = {}) {
         checkForUpdates(false);
       }, 2000); // Check 2 seconds after mount
 
-      return () => clearTimeout(timer);
+      // People leave the app open for days, so look again every few hours.
+      const repeat = setInterval(() => {
+        checkForUpdates(false);
+      }, UPDATE_RECHECK_MS);
+
+      return () => {
+        clearTimeout(timer);
+        clearInterval(repeat);
+      };
     }
   }, [checkOnMount]);
 

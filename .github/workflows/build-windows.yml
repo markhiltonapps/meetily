@@ -21,6 +21,16 @@ on:
         required: false
         type: boolean
         default: false
+      publish-release:
+        description: 'Publish as an update (installed apps will offer it)'
+        required: false
+        type: boolean
+        default: false
+      release-notes:
+        description: "What's new (shown in the update window)"
+        required: false
+        type: string
+        default: ''
 
 # Cancel duplicate workflow runs
 concurrency:
@@ -734,6 +744,66 @@ jobs:
             target/x86_64-pc-windows-msvc/${{ steps.build-profile.outputs.profile }}/bundle/nsis/*.exe
             target/x86_64-pc-windows-msvc/${{ steps.build-profile.outputs.profile }}/bundle/nsis/*.exe.sig
           retention-days: 30
+
+      - name: Publish update release
+        if: ${{ github.event.inputs.publish-release == 'true' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          VERSION: ${{ steps.get-version.outputs.version }}
+          PROFILE: ${{ steps.build-profile.outputs.profile }}
+          NOTES: ${{ github.event.inputs.release-notes }}
+        run: |
+          set -euo pipefail
+          if [[ "$HAS_UPDATER_KEY" != "true" ]]; then
+            echo "::error::Add the TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD secrets before publishing an update."
+            exit 1
+          fi
+          if [[ "$PROFILE" != "release" ]]; then
+            echo "::error::Only release builds can be published as updates."
+            exit 1
+          fi
+          TAG="v${VERSION}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists. Raise the version in tauri.conf.json, package.json and Cargo.toml first."
+            exit 1
+          fi
+
+          BUNDLE="target/x86_64-pc-windows-msvc/release/bundle"
+          SETUP=$(ls "$BUNDLE"/nsis/*-setup.exe | head -n1)
+          MSI=$(ls "$BUNDLE"/msi/*.msi | head -n1)
+          test -f "$SETUP.sig" || { echo "::error::No updater signature for $SETUP"; exit 1; }
+
+          # The manifest installed apps read to find and verify the update.
+          python - "$SETUP" "$VERSION" "$NOTES" "$GITHUB_REPOSITORY" > latest.json <<'PY'
+          import json, os, sys
+          from datetime import datetime, timezone
+          from urllib.parse import quote
+          setup, version, notes, repo = sys.argv[1:5]
+          name = os.path.basename(setup)
+          entry = {
+              "url": f"https://github.com/{repo}/releases/download/v{version}/{quote(name)}",
+              "signature": open(setup + ".sig").read().strip(),
+          }
+          print(json.dumps({
+              "version": version,
+              "notes": notes or f"Neato_Rewind {version}",
+              "pub_date": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "platforms": {"windows-x86_64": entry, "windows-x86_64-nsis": entry},
+          }, indent=2))
+          PY
+          cat latest.json
+
+          gh release create "$TAG" \
+            --target "$GITHUB_SHA" \
+            --title "Neato_Rewind $VERSION" \
+            --notes "${NOTES:-Neato_Rewind $VERSION}" \
+            --latest \
+            "$SETUP" "$SETUP.sig" "$MSI" latest.json
+          echo "## 🚀 Published update $TAG" >> $GITHUB_STEP_SUMMARY
+          echo "Installed apps will offer it within a few hours, or right away on their next start." >> $GITHUB_STEP_SUMMARY
+          echo "Download page: https://github.com/$GITHUB_REPOSITORY/releases/latest" >> $GITHUB_STEP_SUMMARY
 
       - name: Generate build summary
         shell: bash

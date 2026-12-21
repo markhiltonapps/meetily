@@ -13,6 +13,7 @@ import { updateService, UpdateInfo, UpdateProgress } from '@/services/updateServ
 import { check, Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { toast } from 'sonner';
+import { useRecordingState } from '@/contexts/RecordingStateContext';
 
 interface UpdateDialogProps {
   open: boolean;
@@ -52,6 +53,9 @@ export function UpdateDialog({ open, onOpenChange, updateInfo }: UpdateDialogPro
       setUpdate(null);
     }
   }, [open, updateInfo]);
+
+  // Installing restarts the app, which would cut a recording short.
+  const { isRecording } = useRecordingState();
 
   const handleDownloadAndInstall = async () => {
     // Get update object if not already available
@@ -189,7 +193,7 @@ export function UpdateDialog({ open, onOpenChange, updateInfo }: UpdateDialogPro
           <DialogTitle className="flex items-center gap-2">
             {isDownloading ? (
               <>
-                <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
+                <Loader2 className="h-5 w-5 animate-spin text-[#F75A33]" />
                 Downloading Update
               </>
             ) : error ? (
@@ -199,8 +203,8 @@ export function UpdateDialog({ open, onOpenChange, updateInfo }: UpdateDialogPro
               </>
             ) : (
               <>
-                <Download className="h-5 w-5 text-blue-600" />
-                Update Available
+                <Download className="h-5 w-5 text-[#F75A33]" />
+                Update ready
               </>
             )}
           </DialogTitle>
@@ -209,7 +213,9 @@ export function UpdateDialog({ open, onOpenChange, updateInfo }: UpdateDialogPro
               ? 'Downloading the latest version...'
               : error
               ? 'An error occurred while updating'
-              : `A new version (${updateInfo.version}) is available`}
+              : isRecording
+              ? `Version ${updateInfo.version} is ready. You can update once this recording ends.`
+              : `Version ${updateInfo.version} is ready. Your meetings and settings stay as they are.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -223,7 +229,7 @@ export function UpdateDialog({ open, onOpenChange, updateInfo }: UpdateDialogPro
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">New Version:</span>
-                  <span className="font-medium text-blue-600">{updateInfo.version}</span>
+                  <span className="font-medium text-[#F75A33]">{updateInfo.version}</span>
                 </div>
                 {updateInfo.date && (
                   <div className="flex justify-between text-sm">
@@ -248,7 +254,7 @@ export function UpdateDialog({ open, onOpenChange, updateInfo }: UpdateDialogPro
               <div className="relative">
                 <div className="w-full bg-gray-200 rounded-full h-3">
                   <div
-                    className="bg-blue-600 h-3 rounded-full transition-all duration-300 ease-out"
+                    className="bg-[#F75A33] h-3 rounded-full transition-all duration-300 ease-out"
                     style={{ width: `${Math.min(progress.percentage, 100)}%` }}
                   />
                 </div>
@@ -280,9 +286,14 @@ export function UpdateDialog({ open, onOpenChange, updateInfo }: UpdateDialogPro
               <Button variant="outline" onClick={() => handleOpenChange(false)}>
                 Later
               </Button>
-              <Button onClick={handleDownloadAndInstall} className="bg-blue-600 hover:bg-blue-700">
+              <Button
+                onClick={handleDownloadAndInstall}
+                disabled={isRecording}
+                title={isRecording ? 'Stop your recording first' : undefined}
+                className="bg-[#F75A33] text-white hover:bg-[#e04e29]"
+              >
                 <Download className="h-4 w-4 mr-2" />
-                Download & Install
+                Update now
               </Button>
             </>
           )}

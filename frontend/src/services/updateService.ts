@@ -31,7 +31,7 @@ export interface UpdateProgress {
 export class UpdateService {
   private updateCheckInProgress = false;
   private lastCheckTime: number | null = null;
-  private readonly CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24 hours
+  private readonly CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
 
   /**
    * Check for available updates
