@@ -278,6 +278,43 @@ fn get_default_gpu_layers(model_path: &PathBuf, context_size: u32) -> u32 {
 // Model State Management
 // ============================================================================
 
+/// Prompt tokens fed to the model per decode call.
+const PREFILL_BATCH: usize = 512;
+/// Spare room past prompt and answer, so stop tokens and rounding never
+/// push generation off the end of the context.
+const CONTEXT_MARGIN: usize = 64;
+
+#[derive(Debug, PartialEq)]
+struct ContextPlan {
+    n_ctx: u32,
+    max_tokens: i32,
+}
+
+/// The smallest context (rounded up to whole pieces) that holds the prompt
+/// plus the answer, within the model's window. If the prompt leaves less
+/// room than asked for, the answer gets what is left; if it leaves almost
+/// none, the request is refused in words a person can act on.
+fn plan_context(n_prompt: usize, max_tokens: i32, window: u32) -> Result<ContextPlan> {
+    let window = window.max(PREFILL_BATCH as u32) as usize;
+    let wanted = max_tokens.max(1) as usize;
+    let available = window.saturating_sub(n_prompt + CONTEXT_MARGIN);
+    if available < 256 {
+        anyhow::bail!(
+            "The transcript is too long for this model in one go ({} tokens, limit {}). \
+             Try a shorter meeting or a model with a larger context.",
+            n_prompt,
+            window
+        );
+    }
+    let max_tokens = wanted.min(available);
+    let needed = n_prompt + max_tokens + CONTEXT_MARGIN;
+    let rounded = needed.div_ceil(PREFILL_BATCH) * PREFILL_BATCH;
+    Ok(ContextPlan {
+        n_ctx: rounded.min(window) as u32,
+        max_tokens: max_tokens as i32,
+    })
+}
+
 struct ModelState {
     backend: LlamaBackend,
     model: Option<LlamaModel>,
@@ -364,11 +401,25 @@ impl ModelState {
             })
             .unwrap_or(2);
 
+        let tokens_list = model
+            .str_to_token(&prompt, AddBos::Always)
+            .with_context(|| "failed to tokenize prompt")?;
+        let n_prompt = tokens_list.len();
+        eprintln!("📝 Tokenized prompt: {} tokens", n_prompt);
+
+        // Reserve only the memory this request needs. Allocating the model's
+        // full window (32K tokens) for every meeting costs gigabytes and can
+        // fail to allocate, or crawl, on an ordinary laptop.
+        let plan = plan_context(n_prompt, max_tokens, self.context_size)?;
+        let max_tokens = plan.max_tokens;
+        eprintln!(
+            "🧮 Context: {} tokens (prompt {}, room for {} new)",
+            plan.n_ctx, n_prompt, max_tokens
+        );
+
         let ctx_params = LlamaContextParams::default()
-            .with_n_ctx(Some(
-                NonZeroU32::new(self.context_size).context("Invalid ctx size")?,
-            ))
-            .with_n_batch(self.context_size)
+            .with_n_ctx(Some(NonZeroU32::new(plan.n_ctx).context("Invalid ctx size")?))
+            .with_n_batch(PREFILL_BATCH as u32)
             .with_n_threads(threads)
             .with_n_threads_batch(threads);
 
@@ -376,28 +427,29 @@ impl ModelState {
             .new_context(&self.backend, ctx_params)
             .context("unable to create the llama_context")?;
 
-        let tokens_list = model
-            .str_to_token(&prompt, AddBos::Always)
-            .with_context(|| "failed to tokenize prompt")?;
-
-        eprintln!("📝 Tokenized prompt: {} tokens", tokens_list.len());
-
-        // Use context size for batch capacity to handle long prompts
-        let batch_size = self.context_size as usize;
-        let mut batch = LlamaBatch::new(batch_size, 1);
-
-        let last_index: i32 = (tokens_list.len() - 1) as i32;
-        for (i, token) in (0_i32..).zip(tokens_list.into_iter()) {
-            let is_last = i == last_index;
-            batch
-                .add(token, i, &[0], is_last)
-                .context("Failed to add token to batch")?;
+        // Feed the prompt in fixed-size pieces so the batch buffer stays
+        // small however long the meeting was.
+        let mut batch = LlamaBatch::new(PREFILL_BATCH, 1);
+        let last_index = n_prompt as i32 - 1;
+        for (piece_index, piece) in tokens_list.chunks(PREFILL_BATCH).enumerate() {
+            batch.clear();
+            let offset = (piece_index * PREFILL_BATCH) as i32;
+            for (i, token) in piece.iter().enumerate() {
+                let position = offset + i as i32;
+                batch
+                    .add(*token, position, &[0], position == last_index)
+                    .context("Failed to add token to batch")?;
+            }
+            ctx.decode(&mut batch).context("llama_decode() failed")?;
         }
-
-        ctx.decode(&mut batch).context("llama_decode() failed")?;
         let prompt_time = start_time.elapsed();
+        eprintln!(
+            "⏱️  Prompt processed in {:.1}s ({:.0} tokens/sec)",
+            prompt_time.as_secs_f64(),
+            n_prompt as f64 / prompt_time.as_secs_f64().max(0.001)
+        );
 
-        let n_prompt_tokens = batch.n_tokens();
+        let n_prompt_tokens = n_prompt as i32;
         let mut n_cur = n_prompt_tokens;
         let mut decoder = encoding_rs::UTF_8.new_decoder();
         let mut output = String::new();
@@ -676,6 +728,28 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn context_fits_a_short_meeting_instead_of_the_whole_window() {
+        let plan = plan_context(3000, 4096, 32768).unwrap();
+        assert_eq!(plan.max_tokens, 4096);
+        assert!(plan.n_ctx >= 3000 + 4096 + CONTEXT_MARGIN as u32);
+        assert_eq!(plan.n_ctx % PREFILL_BATCH as u32, 0);
+        assert!(plan.n_ctx <= 8192);
+    }
+
+    #[test]
+    fn context_shrinks_the_answer_when_the_prompt_is_long() {
+        let plan = plan_context(30000, 4096, 32768).unwrap();
+        assert_eq!(plan.n_ctx, 32768);
+        assert_eq!(plan.max_tokens as usize, 32768 - 30000 - CONTEXT_MARGIN);
+    }
+
+    #[test]
+    fn context_refuses_a_prompt_that_leaves_no_room() {
+        let error = plan_context(32700, 4096, 32768).unwrap_err().to_string();
+        assert!(error.contains("too long"), "{error}");
+    }
 
     #[test]
     fn generate_request_defaults_penalties_when_omitted() {

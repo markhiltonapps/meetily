@@ -327,6 +327,18 @@ pub const DEFAULT_IDLE_TIMEOUT_SECS: u64 = 300; // 5 minutes
 /// Generation timeout (how long to wait for a response)
 pub const GENERATION_TIMEOUT_SECS: u64 = 900; // 15 minutes
 
+/// Upper bound on one generation, however long the prompt.
+pub const MAX_GENERATION_TIMEOUT_SECS: u64 = 90 * 60;
+
+/// Time allowed for one generation. A laptop CPU reads a long transcript at
+/// a few dozen tokens a second, so a fixed 15 minutes cut off long meetings
+/// that were still being summarized. Allow the base plus a minute for every
+/// 1,000 prompt tokens (about 3 characters each), up to 90 minutes.
+pub fn generation_timeout_secs(prompt_chars: usize) -> u64 {
+    let thousand_tokens = (prompt_chars / 3 / 1000) as u64;
+    (GENERATION_TIMEOUT_SECS + thousand_tokens * 60).min(MAX_GENERATION_TIMEOUT_SECS)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -390,6 +402,13 @@ mod tests {
         assert_eq!(gemma_4b.sampling.frequency_penalty, 0.0);
         assert_eq!(gemma_4b.sampling.repeat_penalty, 1.0);
         assert_eq!(gemma_4b.sampling.penalty_last_n, 0);
+    }
+
+    #[test]
+    fn generation_timeout_grows_with_the_prompt() {
+        assert_eq!(generation_timeout_secs(0), GENERATION_TIMEOUT_SECS);
+        assert_eq!(generation_timeout_secs(30_000), GENERATION_TIMEOUT_SECS + 10 * 60);
+        assert_eq!(generation_timeout_secs(10_000_000), MAX_GENERATION_TIMEOUT_SECS);
     }
 
     #[test]

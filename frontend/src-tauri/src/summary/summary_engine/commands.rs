@@ -20,8 +20,11 @@ pub(crate) fn summary_model_priority(model_name: &str) -> u8 {
     }
 }
 
-pub(crate) fn recommend_summary_model(_is_macos: bool, system_ram_gb: u64) -> &'static str {
-    if system_ram_gb >= QWEN35_4B_RECOMMENDED_RAM_GB {
+/// Off macOS the built-in model runs on the CPU (no Metal), where the 4B model
+/// takes many minutes to read a long meeting. The 2B model is about twice as
+/// fast with close summaries, so it is the safe pick there; 4B stays available.
+pub(crate) fn recommend_summary_model(is_macos: bool, system_ram_gb: u64) -> &'static str {
+    if is_macos && system_ram_gb >= QWEN35_4B_RECOMMENDED_RAM_GB {
         "qwen3.5:4b"
     } else {
         "qwen3.5:2b"
@@ -420,7 +423,12 @@ mod tests {
     #[test]
     fn recommended_summary_model_uses_qwen4b_at_effective_16gb_floor() {
         assert_eq!(recommend_summary_model(true, 14), "qwen3.5:4b");
-        assert_eq!(recommend_summary_model(false, 14), "qwen3.5:4b");
+    }
+
+    #[test]
+    fn recommended_summary_model_is_2b_without_metal() {
+        assert_eq!(recommend_summary_model(false, 14), "qwen3.5:2b");
+        assert_eq!(recommend_summary_model(false, 64), "qwen3.5:2b");
     }
 
     #[test]

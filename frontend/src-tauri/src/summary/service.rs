@@ -461,8 +461,9 @@ impl SummaryService {
 
             match model {
                 Ok(model_def) => {
-                    // Reserve 300 tokens for prompt overhead
-                    let optimal = model_def.context_size.saturating_sub(300) as usize;
+                    // Leave room for the answer and the instructions around the
+                    // transcript, or a long meeting overflows the model mid-answer.
+                    let optimal = builtin_chunk_tokens(model_def.context_size);
                     info!(
                         "✓ Using BuiltInAI context size: {} tokens (chunk size: {})",
                         model_def.context_size, optimal
@@ -687,6 +688,18 @@ impl SummaryService {
     }
 
 
+}
+
+/// Instructions, template and markers that wrap the transcript in a prompt.
+const BUILTIN_PROMPT_OVERHEAD_TOKENS: u32 = 2000;
+
+/// Largest transcript (in estimated tokens) sent to the built-in model in one
+/// request: its window minus the answer and the prompt around the transcript.
+fn builtin_chunk_tokens(context_size: u32) -> usize {
+    use crate::summary::summary_engine::models::DEFAULT_MAX_TOKENS;
+    context_size
+        .saturating_sub(DEFAULT_MAX_TOKENS as u32 + BUILTIN_PROMPT_OVERHEAD_TOKENS)
+        .max(2000) as usize
 }
 
 #[cfg(test)]
@@ -1029,6 +1042,13 @@ mod tests {
             extract_cached_english_markdown(&raw, &changed_template, Some("de")).unwrap(),
             None
         );
+    }
+
+    #[test]
+    fn builtin_chunks_leave_room_for_the_answer() {
+        let chunk = super::builtin_chunk_tokens(32768);
+        assert_eq!(chunk, 32768 - 4096 - 2000);
+        assert_eq!(super::builtin_chunk_tokens(1024), 2000);
     }
 
     #[test]

@@ -180,6 +180,7 @@ pub async fn generate_with_builtin(
 
     // Prepare generation request with model-specific sampling parameters
     let sampling = model_def.sampling.sanitize_for_llama_helper();
+    let prompt_chars = formatted_prompt.len();
     let request = Request::Generate {
         prompt: formatted_prompt,
         max_tokens: Some(models::DEFAULT_MAX_TOKENS),
@@ -198,7 +199,7 @@ pub async fn generate_with_builtin(
     let request_json = serde_json::to_string(&request)?;
 
     // Send request with timeout
-    let timeout = Duration::from_secs(models::GENERATION_TIMEOUT_SECS);
+    let timeout = Duration::from_secs(models::generation_timeout_secs(prompt_chars));
 
     log::info!("Sending generation request to sidecar");
 

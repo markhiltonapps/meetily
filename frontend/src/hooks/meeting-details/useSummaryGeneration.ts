@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
+import { friendlySummaryError } from '@/lib/summary-errors';
 import {
   CancelSummaryResponse,
   MeetingSummary,
@@ -203,7 +204,8 @@ export function useSummaryGeneration({
 
     if (pollingResult.status === 'error' || pollingResult.status === 'failed') {
       const errorMessage = pollingResult.error
-        || `Summary ${isRegeneration ? 'regeneration' : 'generation'} failed`;
+        ? friendlySummaryError(pollingResult.error)
+        : `Summary ${isRegeneration ? 'regeneration' : 'generation'} failed`;
       if (isRegeneration) {
         let existing: SummaryProcessResponse;
         try {
