@@ -441,4 +441,12 @@ mod tests {
         assert_eq!(app("someapp.exe").id, "someapp.exe");
         assert!(platform::is_own_app("neato_rewind.exe"));
     }
+
+    #[test]
+    fn calling_apps_exclude_browsers() {
+        assert!(platform::is_calling_app("ms-teams.exe"));
+        assert!(platform::is_calling_app("Zoom.exe"));
+        assert!(!platform::is_calling_app("chrome.exe"));
+        assert!(!platform::is_calling_app("spotify.exe"));
+    }
 }

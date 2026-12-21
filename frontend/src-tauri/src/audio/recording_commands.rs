@@ -357,7 +357,18 @@ async fn linux_default_device(microphone: bool) -> Result<AudioDevice> {
 }
 
 fn resolve_system_or_default(requested_id: Option<&str>) -> Option<Arc<super::AudioDevice>> {
-    choose_system(requested_id, default_output_device).map(Arc::new)
+    choose_system(requested_id, automatic_system_output).map(Arc::new)
+}
+
+/// "Default system audio": on Windows, the speaker or headset the call (or
+/// any sound) is playing on right now, which is often not Windows' default
+/// output; elsewhere, and when nothing is playing, the default output.
+fn automatic_system_output() -> Result<super::AudioDevice> {
+    #[cfg(target_os = "windows")]
+    if let Some(name) = super::output_activity::smart_default_output() {
+        return Ok(super::AudioDevice::new(name, DeviceType::Output));
+    }
+    default_output_device()
 }
 
 fn choose_system(
@@ -576,6 +587,12 @@ pub async fn start_recording_with_meeting_name<R: Runtime>(
         *global_manager = Some(manager);
     }
 
+    // "Default system audio" follows the call to whichever device it plays on.
+    #[cfg(target_os = "windows")]
+    if preferred_system_name.is_none() {
+        spawn_output_follower(app.clone(), session.clone());
+    }
+
     // Spawn background device event processor (mic-disconnect fallback).
     if let Some(receiver) = device_event_receiver {
         spawn_device_event_processor(app.clone(), receiver, session, (preferred_mic_name.is_none(), preferred_system_name.is_none()));
@@ -788,6 +805,12 @@ pub async fn start_recording_with_devices_and_meeting<R: Runtime>(
     {
         let mut global_manager = RECORDING_MANAGER.lock().unwrap();
         *global_manager = Some(manager);
+    }
+
+    // "Default system audio" follows the call to whichever device it plays on.
+    #[cfg(target_os = "windows")]
+    if system_device_name.is_none() {
+        spawn_output_follower(app.clone(), session.clone());
     }
 
     // Spawn background device event processor (mic-disconnect fallback).
@@ -1649,6 +1672,133 @@ async fn do_mic_swap(device_name: &str, expected_device_name: &str, session: &Ar
     }
 
     Ok(true)
+}
+
+/// How often the follower looks at the output meters.
+#[cfg(target_os = "windows")]
+const FOLLOW_TICK: std::time::Duration = std::time::Duration::from_secs(3);
+/// Consecutive ticks the sound must be elsewhere before moving (about 9 s),
+/// so a pause in the conversation or a notification ding never triggers it.
+#[cfg(target_os = "windows")]
+const FOLLOW_CONFIRM_TICKS: u8 = 3;
+/// Moves allowed per recording, so two devices taking turns can't ping-pong.
+#[cfg(target_os = "windows")]
+const FOLLOW_MAX_SWITCHES: u8 = 4;
+
+/// While a recording uses "Default system audio" on Windows, watch where the
+/// sound is. If the device being recorded stays silent while a call (or any
+/// sound) plays on another speaker or headset, move the system-audio capture
+/// there. The old device is silent by definition, so nothing is lost.
+#[cfg(target_os = "windows")]
+fn spawn_output_follower<R: Runtime>(app: AppHandle<R>, session: Arc<super::RecordingState>) {
+    tauri::async_runtime::spawn(async move {
+        // Let the recording finish starting before the first look.
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        let mut pending: Option<(String, u8)> = None;
+        let mut switches = 0u8;
+        info!("[OUTPUT_FOLLOW] Following system audio to the active output device");
+        while session_live(&session) && switches < FOLLOW_MAX_SWITCHES {
+            tokio::time::sleep(FOLLOW_TICK).await;
+            if !session_live(&session) {
+                break;
+            }
+            let Some(current) = session.get_system_device().map(|d| d.name.clone()) else {
+                continue;
+            };
+            let devices = match tokio::task::spawn_blocking(super::output_activity::output_activity).await {
+                Ok(devices) => devices,
+                Err(_) => continue,
+            };
+            let Some(target) = super::output_activity::better_output(&current, &devices) else {
+                pending = None;
+                continue;
+            };
+            let count = match &pending {
+                Some((name, n)) if *name == target => n + 1,
+                _ => 1,
+            };
+            if count < FOLLOW_CONFIRM_TICKS {
+                pending = Some((target, count));
+                continue;
+            }
+            pending = None;
+            info!("[OUTPUT_FOLLOW] '{}' is silent while sound plays on '{}' — switching", current, target);
+            match do_system_swap(&target, &current, &session).await {
+                Ok(()) => {
+                    switches += 1;
+                    let _ = app.emit("system-audio-switched", serde_json::json!({
+                        "device_name": target,
+                        "device_label": super::devices::device_label(&target),
+                    }));
+                }
+                Err(e) => {
+                    warn!("[OUTPUT_FOLLOW] Switch to '{}' failed: {}", target, e);
+                    // Count failures too, so a broken device isn't retried forever.
+                    switches += 1;
+                }
+            }
+        }
+        info!("[OUTPUT_FOLLOW] Stopped");
+    });
+}
+
+/// Move system-audio capture to `device_name`. The current stream is taken
+/// out and stopped first (it is silent, which is why we're moving), then the
+/// new one is created outside the lock. If that fails, capture goes back to
+/// the previous device so the recording never ends up with less than before.
+#[cfg(target_os = "windows")]
+async fn do_system_swap(device_name: &str, previous_name: &str, session: &Arc<super::RecordingState>) -> Result<(), String> {
+    let old = {
+        let mut guard = RECORDING_MANAGER.lock().unwrap();
+        let manager = guard.as_mut().ok_or("Recording manager not available")?;
+        if !recording_live() || !Arc::ptr_eq(manager.get_state(), session) {
+            return Err("Recording stopped".into());
+        }
+        manager.take_system_stream_for_swap()
+    };
+    if let Some(old) = old {
+        if let Err(e) = old.stop().await {
+            warn!("[OUTPUT_FOLLOW] Old system stream didn't stop cleanly (continuing): {}", e);
+        }
+    }
+
+    let create = |name: &str| {
+        let device = Arc::new(super::AudioDevice::new(name.to_string(), DeviceType::Output));
+        let session = session.clone();
+        async move {
+            let stream = super::stream::AudioStream::create(
+                device.clone(),
+                session,
+                super::recording_state::DeviceType::System,
+                None,
+            )
+            .await
+            .map_err(|e| e.to_string())?;
+            Ok::<_, String>((stream, device))
+        }
+    };
+    let (stream, device, result) = match create(device_name).await {
+        Ok((stream, device)) => (stream, device, Ok(())),
+        Err(e) => match create(previous_name).await {
+            Ok((stream, device)) => (stream, device, Err(format!("{e} (kept '{previous_name}')"))),
+            Err(e2) => return Err(format!("{e}; restoring '{previous_name}' also failed: {e2}")),
+        },
+    };
+
+    let mut stream = Some(stream);
+    {
+        let mut guard = RECORDING_MANAGER.lock().unwrap();
+        if let Some(manager) = guard.as_mut() {
+            if recording_live() && Arc::ptr_eq(manager.get_state(), session) {
+                manager.set_system_stream_after_swap(stream.take().unwrap(), device);
+            }
+        }
+    }
+    if let Some(stale) = stream {
+        let _ = stale.stop().await;
+        return Err("Recording stopped during the switch".into());
+    }
+    result
 }
 
 /// Background processor for device monitor events during a recording session.

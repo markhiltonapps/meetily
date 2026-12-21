@@ -23,6 +23,18 @@ impl MicApp {
     }
 }
 
+/// A dedicated calling or meeting app (not a browser, which plays all sorts
+/// of sound).
+pub fn is_calling_app(id: &str) -> bool {
+    matches!(
+        known_app_name(id),
+        Some(
+            "Microsoft Teams" | "Zoom" | "Webex" | "Slack" | "Discord" | "Skype"
+                | "GoTo Meeting" | "FaceTime" | "WhatsApp" | "RingCentral"
+        )
+    )
+}
+
 /// The display name of a well-known calling app or browser, if this is one.
 fn known_app_name(id: &str) -> Option<&'static str> {
     let id = id.to_lowercase();
@@ -107,6 +119,13 @@ pub fn apps_using_microphone() -> Vec<MicApp> {
     out.sort_by(|a, b| a.id.cmp(&b.id));
     out.dedup_by(|a, b| a.id == b.id);
     out
+}
+
+/// Executable names (lowercase) for process ids, looking past helper
+/// processes such as WebView2 to the app that owns them.
+#[cfg(target_os = "windows")]
+pub fn process_names(pids: &[u32]) -> Vec<String> {
+    windows_probe::names_for_pids(pids)
 }
 
 #[cfg(target_os = "windows")]
@@ -203,7 +222,7 @@ mod windows_probe {
 
     /// Executable names for the given process ids. Browser-engine helpers
     /// (WebView2, used by the new Teams) are named after the app hosting them.
-    fn names_for_pids(pids: &[u32]) -> Vec<String> {
+    pub fn names_for_pids(pids: &[u32]) -> Vec<String> {
         use sysinfo::{Pid, ProcessesToUpdate, System};
 
         let mut system = System::new();

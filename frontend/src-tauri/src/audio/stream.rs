@@ -847,9 +847,9 @@ impl AudioStreamManager {
         self.microphone_stream = Some(stream);
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub fn take_system_stream(&mut self) -> Option<AudioStream> { self.system_stream.take() }
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub fn set_system_stream(&mut self, stream: AudioStream) { self.system_stream = Some(stream); }
 
     #[cfg(target_os = "linux")]

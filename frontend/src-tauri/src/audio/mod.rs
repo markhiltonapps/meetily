@@ -33,6 +33,8 @@ pub mod system_detector;
 pub mod system_audio_commands;
 pub mod device_monitor;  // NEW: Device disconnect/reconnect monitoring
 pub mod playback_monitor; // NEW: Playback device detection for BT warnings
+pub mod output_activity;  // Which output device a call is actually playing on
+pub mod sound_check;  // Guided sound check: which mic hears you, where sound plays
 
 // Transcription module (provider abstraction, engine management, worker pool)
 pub mod transcription;

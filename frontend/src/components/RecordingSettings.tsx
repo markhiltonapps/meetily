@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Switch } from '@/components/ui/switch';
-import { FolderOpen } from 'lucide-react';
+import { FolderOpen, Wand2 } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { DeviceSelection, SelectedDevices } from '@/components/DeviceSelection';
 import Analytics from '@/lib/analytics';
@@ -10,6 +10,8 @@ import { useRecordingState } from '@/contexts/RecordingStateContext';
 import { useConfig } from '@/contexts/ConfigContext';
 import { CallDetectionSettings } from '@/components/CallDetection';
 import { ShortcutSettings } from '@/components/Shortcuts';
+import { openSoundCheck, SOUND_CHECK_SAVED_EVENT } from '@/components/SoundCheck';
+import { Button } from '@/components/ui/button';
 
 export interface RecordingPreferences {
   device_selection_version: [number, number];
@@ -61,6 +63,17 @@ export function RecordingSettings({ onSave }: RecordingSettingsProps) {
     };
 
     loadPreferences();
+  }, []);
+
+  // The sound check saves devices itself; show what it picked.
+  useEffect(() => {
+    const reload = () => {
+      invoke<RecordingPreferences>('get_recording_preferences')
+        .then(setPreferences)
+        .catch((error) => console.error('Failed to reload recording preferences:', error));
+    };
+    window.addEventListener(SOUND_CHECK_SAVED_EVENT, reload);
+    return () => window.removeEventListener(SOUND_CHECK_SAVED_EVENT, reload);
   }, []);
 
   // Load recording notification preference
@@ -262,6 +275,15 @@ export function RecordingSettings({ onSave }: RecordingSettingsProps) {
           <p className="text-sm text-gray-600 mb-4">
             Set your preferred microphone and system audio devices for recording. These will be automatically selected when starting new recordings.
           </p>
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-[#45C4C2]/50 bg-[#45C4C2]/10 p-3">
+            <p className="text-sm text-gray-700">
+              Not sure which to pick? The sound check finds the microphone that hears you and the speaker your calls play on.
+            </p>
+            <Button size="sm" variant="outline" onClick={openSoundCheck} disabled={isRecording} className="shrink-0">
+              <Wand2 className="mr-1.5 h-4 w-4" />
+              Run sound check
+            </Button>
+          </div>
 
           {isRecording && (
             <p

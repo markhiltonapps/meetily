@@ -48,6 +48,14 @@ export function DeviceSelection({ selectedDevices, onDeviceChange, disabled = fa
   const [audioLevels, setAudioLevels] = useState<Map<string, AudioLevelData>>(new Map());
   const [isMonitoring, setIsMonitoring] = useState(false);
   const [showLevels, setShowLevels] = useState(false);
+  // On Windows, "Default" follows the call to whichever speaker or headset it plays on.
+  const [followsCall, setFollowsCall] = useState(false);
+
+  useEffect(() => {
+    import('@tauri-apps/plugin-os')
+      .then(({ platform }) => setFollowsCall(platform() === 'windows'))
+      .catch(() => setFollowsCall(false));
+  }, []);
 
   // Filter devices by type
   const inputDevices = devices.filter(device => device.device_type === 'Input');
@@ -389,7 +397,9 @@ export function DeviceSelection({ selectedDevices, onDeviceChange, disabled = fa
               <SelectValue placeholder="Select System Audio" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={encodeDeviceOption(null)}>Default System Audio</SelectItem>
+              <SelectItem value={encodeDeviceOption(null)}>
+                {followsCall ? 'Automatic: follows your call (recommended)' : 'Default System Audio'}
+              </SelectItem>
               {selectedDevices.systemDevice &&
                 !isDeviceAvailable(devices, 'Output', selectedDevices.systemDevice) && (
                   <SelectItem value={encodeDeviceOption(selectedDevices.systemDevice)}>

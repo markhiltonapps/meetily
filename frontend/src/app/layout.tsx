@@ -27,6 +27,7 @@ import { RecordingPostProcessingProvider } from '@/contexts/RecordingPostProcess
 import { ImportAudioDialog, ImportDropOverlay } from '@/components/ImportAudio'
 import { ImportDialogProvider } from '@/contexts/ImportDialogContext'
 import { CallDetectionPrompt } from '@/components/CallDetection'
+import { SoundCheckLauncher } from '@/components/SoundCheck'
 import { isAudioExtension, getAudioFormatsDisplayList } from '@/constants/audioFormats'
 
 
@@ -289,6 +290,8 @@ function MainLayout({
                                   </div>
                                   {/* Offers to record when a call starts */}
                                   <CallDetectionPrompt />
+                                  {/* First-run sound check, and the device-switch toast */}
+                                  <SoundCheckLauncher />
                                 </>
                               )}
                               {/* Import audio overlay and dialog */}
